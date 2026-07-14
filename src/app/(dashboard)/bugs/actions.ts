@@ -1,0 +1,157 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { QAModule, Priority, Severity, BugPushTarget } from "@prisma/client";
+import { prisma } from "@/lib/db/prisma";
+import { getCurrentOrgId, getCurrentUserId } from "@/lib/auth/current-org";
+import { getCurrentProjectId } from "@/lib/auth/current-project";
+import { resolveModuleAI } from "@/lib/ai/ai-service";
+import { getEffectiveSystemPrompt } from "@/lib/ai/prompt-resolver";
+import { BUG_ANALYSIS_SYSTEM_PROMPT, buildBugAnalysisPrompt } from "@/lib/ai/prompts/bugs";
+import { extractJson } from "@/lib/ai/json";
+import { notify } from "@/lib/notifications";
+import { getJiraCredentials } from "@/app/(dashboard)/settings/integrations/actions";
+import { createJiraIssue } from "@/lib/integrations/jira";
+
+const draftSchema = z.object({
+  rawNotes: z.string().min(15, "Add a bit more detail about what happened."),
+});
+
+const VALID_PRIORITIES = new Set(Object.values(Priority));
+const VALID_SEVERITIES = new Set(Object.values(Severity));
+
+export async function listBugs() {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+  return prisma.bug.findMany({ where: { projectId }, orderBy: { createdAt: "desc" } });
+}
+
+export async function draftBug(_prevState: string | undefined, formData: FormData) {
+  const parsed = draftSchema.safeParse({ rawNotes: formData.get("rawNotes") });
+  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Invalid input.";
+
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+
+  let resolved;
+  try {
+    resolved = await resolveModuleAI({ orgId, projectId, module: QAModule.BUGS });
+  } catch (err) {
+    return (err as Error).message;
+  }
+
+  const systemPrompt = await getEffectiveSystemPrompt(orgId, QAModule.BUGS, BUG_ANALYSIS_SYSTEM_PROMPT);
+
+  let result;
+  try {
+    result = await resolved.adapter.generate({
+      model: resolved.model,
+      temperature: resolved.temperature,
+      maxTokens: resolved.maxTokens,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: buildBugAnalysisPrompt(parsed.data.rawNotes) },
+      ],
+    });
+  } catch (err) {
+    return `AI request failed: ${(err as Error).message}`;
+  }
+
+  const draft = extractJson<{
+    title: string;
+    description: string;
+    stepsToReproduce: string[];
+    expectedResult: string;
+    actualResult: string;
+    severity: string;
+    priority: string;
+    rootCause: string;
+  }>(result.content);
+
+  if (!draft) {
+    return "The AI didn't return a parseable bug report. Try again, or try a different model.";
+  }
+
+  await prisma.bug.create({
+    data: {
+      projectId,
+      title: draft.title || "Untitled bug",
+      description: draft.description ?? "",
+      stepsToReproduce: draft.stepsToReproduce ?? [],
+      expectedResult: draft.expectedResult ?? "",
+      actualResult: draft.actualResult ?? "",
+      rootCause: draft.rootCause ?? "",
+      priority: VALID_PRIORITIES.has(draft.priority as Priority) ? (draft.priority as Priority) : Priority.MEDIUM,
+      severity: VALID_SEVERITIES.has(draft.severity as Severity) ? (draft.severity as Severity) : Severity.MAJOR,
+    },
+  });
+
+  await notify(await getCurrentUserId(), "bug_drafted", `Drafted bug "${draft.title || "Untitled bug"}"`, "/bugs");
+
+  revalidatePath("/bugs");
+  return "OK";
+}
+
+export async function deleteBug(id: string) {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+  await prisma.bug.deleteMany({ where: { id, projectId } });
+  revalidatePath("/bugs");
+}
+
+function buildJiraDescription(bug: {
+  description: string | null;
+  stepsToReproduce: unknown;
+  expectedResult: string | null;
+  actualResult: string | null;
+  rootCause: string | null;
+  severity: string;
+  priority: string;
+}): string {
+  const steps = Array.isArray(bug.stepsToReproduce)
+    ? (bug.stepsToReproduce as unknown[]).filter((s): s is string => typeof s === "string")
+    : [];
+
+  const parts = [
+    bug.description,
+    steps.length ? `Steps to reproduce:\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}` : null,
+    bug.expectedResult ? `Expected: ${bug.expectedResult}` : null,
+    bug.actualResult ? `Actual: ${bug.actualResult}` : null,
+    bug.rootCause ? `Suspected root cause: ${bug.rootCause}` : null,
+    `Severity: ${bug.severity} | Priority: ${bug.priority}`,
+    "\nFiled via AI QA OS.",
+  ];
+
+  return parts.filter(Boolean).join("\n\n");
+}
+
+export async function pushBugToJira(bugId: string) {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+
+  const bug = await prisma.bug.findFirst({ where: { id: bugId, projectId } });
+  if (!bug) return "That bug no longer exists.";
+
+  const creds = await getJiraCredentials(orgId);
+  if (!creds) return "Connect Jira in Settings → Integrations first.";
+
+  try {
+    const issue = await createJiraIssue(creds, {
+      projectKey: creds.defaultProjectKey ?? "",
+      summary: bug.title,
+      description: buildJiraDescription(bug),
+    });
+
+    await prisma.bug.update({
+      where: { id: bug.id },
+      data: { pushedTo: BugPushTarget.JIRA, externalId: issue.key },
+    });
+
+    await notify(await getCurrentUserId(), "bug_pushed_jira", `Pushed "${bug.title}" to Jira as ${issue.key}`, "/bugs");
+    revalidatePath("/bugs");
+    return "OK";
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
