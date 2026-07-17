@@ -30,7 +30,7 @@ async function main() {
       orgId: org.id,
       key: "QA",
       name: "Sample QA Project",
-      description: "Seeded starter project for AI QA OS.",
+      description: "Seeded starter project for QAgent.",
     },
   });
 

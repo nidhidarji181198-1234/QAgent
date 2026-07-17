@@ -69,6 +69,7 @@ model User {
   promptsCreated   Prompt[]      @relation("PromptCreatedBy")
   templatesCreated Template[]    @relation("TemplateCreatedBy")
   bugsAssigned     Bug[]         @relation("BugAssignee")
+  ticketsAssigned  Ticket[]      @relation("TicketAssignee")
 }
 
 enum OrgRole {
@@ -92,6 +93,7 @@ model Organization {
   templates         Template[]
   activityLogs      ActivityLog[]
   integrations      Integration[]
+  lessons           Lesson[]
 }
 
 model Membership {
@@ -127,8 +129,104 @@ model Project {
   reports             Report[]
   testDataSets        TestDataSet[]
   moduleAIAssignments ModuleAIAssignment[]
+  executionApiKey     ExecutionApiKey?
+  deadlines           Deadline[]
+  inspectionSessions  InspectionSession[]
 
   @@unique([orgId, key])
+}
+
+/// Authenticates CI webhook calls to POST /api/execution/report. Only the
+/// hash is stored — the plaintext token is shown once, at creation time.
+model ExecutionApiKey {
+  id        String   @id @default(cuid())
+  projectId String   @unique
+  keyHash   String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+/// Lightweight standalone deadline tracker for Today's QA Assistant — not
+/// tied to any existing module, so it can't affect existing behavior.
+model Deadline {
+  id        String   @id @default(cuid())
+  projectId String
+  title     String
+  dueDate   DateTime
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+// =========================================================
+// AI QA Inspector
+//
+// Fully new module. Does not touch the Bug model at all — "integration
+// with Bug Center" happens by creating a normal Bug row on approval
+// (linkedBugId is a plain reference, not a Prisma relation), so Bug
+// Center's existing query/UI needs zero changes to pick it up.
+// =========================================================
+
+enum InspectorIssueStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+  MERGED
+}
+
+model InspectionSession {
+  id         String    @id @default(cuid())
+  projectId  String
+  title      String
+  browser    String?
+  os         String?
+  resolution String?
+  url        String?
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+
+  project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issues  InspectedIssue[]
+}
+
+model InspectedIssue {
+  id                 String   @id @default(cuid())
+  sessionId          String
+  category           String
+  screenshotUrl      String?
+  consoleLogs        String?
+  networkLogs        String?
+  domSnapshot        String?
+  performanceMetrics Json?
+  pageUrl            String?
+  detectedAt         DateTime @default(now())
+
+  title            String?
+  description      String?
+  expectedResult   String?
+  actualResult     String?
+  stepsToReproduce Json?
+  severity         Severity?
+  priority         Priority?
+  rootCause        String?
+  developerNotes   String?
+  regressionRisk   String?
+  suggestedFix     String?
+  confidenceScore  Int?
+
+  status          InspectorIssueStatus @default(DRAFT)
+  occurrenceCount Int                  @default(1)
+  mergedIntoId    String?
+  /// Plain reference to Bug.id, deliberately not a Prisma relation — keeps the Bug model untouched.
+  linkedBugId     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  session    InspectionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  mergedInto InspectedIssue?   @relation("IssueMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  duplicates InspectedIssue[]  @relation("IssueMerge")
 }
 
 // =========================================================
@@ -177,6 +275,9 @@ enum QAModule {
   REPORTING
   PLAYGROUND
   ASSISTANT
+  LEARNING_HUB
+  DAILY_ASSISTANT
+  INSPECTOR
 }
 
 model ModuleAIAssignment {
@@ -254,6 +355,7 @@ model Ticket {
   id                   String       @id @default(cuid())
   projectId            String
   requirementId        String?
+  assigneeId           String?
   source               TicketSource
   externalId           String?
   title                String
@@ -265,6 +367,7 @@ model Ticket {
 
   project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   requirement Requirement? @relation(fields: [requirementId], references: [id])
+  assignee    User?        @relation("TicketAssignee", fields: [assigneeId], references: [id])
   testPlans   TestPlan[]
   testCases   TestCase[]
   bugs        Bug[]
@@ -333,6 +436,8 @@ model TestCase {
   postconditions String?
   priority       Priority       @default(MEDIUM)
   severity       Severity       @default(MINOR)
+  jiraTicketKey  String?
+  jiraPushedAt   DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -542,6 +647,21 @@ model Template {
 
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   createdBy User?        @relation("TemplateCreatedBy", fields: [createdById], references: [id])
+}
+
+// =========================================================
+// Learning Hub
+// =========================================================
+
+model Lesson {
+  id        String   @id @default(cuid())
+  orgId     String
+  topic     String
+  content   String
+  quiz      Json
+  createdAt DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 }
 
 // =========================================================

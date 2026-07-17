@@ -45,10 +45,14 @@ export class AnthropicAdapter implements AIProviderAdapter {
         content: m.images?.length
           ? [
               { type: "text", text: m.content },
-              ...m.images.map((url) => ({
-                type: "image",
-                source: { type: "url", url },
-              })),
+              ...m.images.map((url) => {
+                // Anthropic's "url" source type expects a real http(s) URL, not a data URI —
+                // data URIs must be sent as base64 source instead.
+                const match = url.match(/^data:([^;]+);base64,(.+)$/);
+                return match
+                  ? { type: "image", source: { type: "base64", media_type: match[1], data: match[2] } }
+                  : { type: "image", source: { type: "url", url } };
+              }),
             ]
           : m.content,
       }));

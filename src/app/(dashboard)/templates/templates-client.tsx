@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useActionState, useTransition } from "react";
 import { toast } from "sonner";
-import { ChevronDown, LayoutTemplate, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, LayoutTemplate, Plus, Store, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
-import { createTemplate, deleteTemplate } from "./actions";
+import { createTemplate, deleteTemplate, toggleShareTemplate } from "./actions";
 
 const TYPES = ["requirement", "test-case", "bug", "automation", "api", "report"] as const;
 
@@ -28,6 +28,7 @@ interface TemplateRow {
   type: string;
   description: string | null;
   content: unknown;
+  isShared: boolean;
   createdAt: Date;
 }
 
@@ -59,6 +60,13 @@ export function TemplatesClient({ initialTemplates }: { initialTemplates: Templa
 
   function handleDelete(id: string) {
     startTransition(() => deleteTemplate(id));
+  }
+
+  function handleToggleShare(tpl: TemplateRow) {
+    startTransition(async () => {
+      await toggleShareTemplate(tpl.id, !tpl.isShared);
+      toast.success(tpl.isShared ? "Removed from Marketplace." : "Shared to Marketplace.");
+    });
   }
 
   return (
@@ -153,6 +161,16 @@ export function TemplatesClient({ initialTemplates }: { initialTemplates: Templa
                     </div>
                   </CollapsibleTrigger>
                   <Badge variant="secondary">{tpl.type}</Badge>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={isDeleting}
+                    onClick={() => handleToggleShare(tpl)}
+                    title={tpl.isShared ? "Shared to Marketplace — click to unshare" : "Share to Marketplace"}
+                    className={cn(tpl.isShared ? "text-primary" : "text-muted-foreground")}
+                  >
+                    <Store className="size-4" />
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon"

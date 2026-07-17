@@ -25,7 +25,7 @@ export function Sidebar() {
           <Sparkles className="size-4" />
         </div>
         {!sidebarCollapsed && (
-          <span className="truncate text-sm font-semibold tracking-tight">AI QA OS</span>
+          <span className="truncate text-sm font-semibold tracking-tight">QAgent</span>
         )}
       </div>
 

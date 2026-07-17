@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Bug as BugIcon, ChevronDown, ExternalLink, Sparkles, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
@@ -98,6 +99,7 @@ export function BugsClient({
   const [isDeleting, startTransition] = useTransition();
   const [pushingId, setPushingId] = React.useState<string | null>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);
+  const [relatedTicketByBug, setRelatedTicketByBug] = React.useState<Record<string, string>>({});
   const formRef = React.useRef<HTMLFormElement>(null);
 
   React.useEffect(() => {
@@ -115,10 +117,19 @@ export function BugsClient({
 
   async function handlePushToJira(bug: BugRow) {
     setPushingId(bug.id);
-    const result = await pushBugToJira(bug.id);
+    const relatedTicketKey = relatedTicketByBug[bug.id]?.trim();
+    const result = await pushBugToJira(bug.id, relatedTicketKey || undefined);
     setPushingId(null);
-    if (result === "OK") toast.success(`Pushed "${bug.title}" to Jira.`);
-    else if (result) toast.error(result);
+    if (result.ok) {
+      const linkNote = result.linkedTo
+        ? result.linkedAsComment
+          ? ` (noted on ${result.linkedTo} via comment)`
+          : ` (linked to ${result.linkedTo})`
+        : "";
+      toast.success(`Pushed to Jira as ${result.key} (filed as ${result.issueTypeUsed})${linkNote}.`);
+    } else {
+      toast.error(result.error);
+    }
   }
 
   return (
@@ -194,14 +205,24 @@ export function BugsClient({
                       {bug.externalId}
                     </Badge>
                   ) : jiraConnected ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={pushingId === bug.id}
-                      onClick={() => handlePushToJira(bug)}
-                    >
-                      {pushingId === bug.id ? "Pushing…" : "Push to Jira"}
-                    </Button>
+                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <Input
+                        value={relatedTicketByBug[bug.id] ?? ""}
+                        onChange={(e) =>
+                          setRelatedTicketByBug((prev) => ({ ...prev, [bug.id]: e.target.value }))
+                        }
+                        placeholder="Related ticket (optional)"
+                        className="h-8 w-40 text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pushingId === bug.id}
+                        onClick={() => handlePushToJira(bug)}
+                      >
+                        {pushingId === bug.id ? "Pushing…" : "Push to Jira"}
+                      </Button>
+                    </div>
                   ) : null}
                   <Button
                     variant="ghost"

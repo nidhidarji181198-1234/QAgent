@@ -1,4 +1,4 @@
-# AI QA OS
+# QAgent
 
 The AI-powered Quality Engineering platform — requirements to release, orchestrated by
 AI you control. Bring your own OpenAI, Claude, Gemini, Grok, DeepSeek, Mistral,

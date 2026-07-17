@@ -19,7 +19,7 @@ export default function LoginPage() {
           <div className="flex size-10 items-center justify-center rounded-xl brand-gradient-bg text-white shadow-md">
             <Sparkles className="size-5" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">Sign in to AI QA OS</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Sign in to QAgent</h1>
           <p className="text-sm text-muted-foreground">
             Requirements to release, orchestrated by AI you control.
           </p>

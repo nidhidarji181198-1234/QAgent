@@ -9,8 +9,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { cn } from "@/lib/utils";
+import { cn, timeAgo } from "@/lib/utils";
 import { getUnreadCount, listNotifications, markAllAsRead, markAsRead } from "@/lib/actions/notifications";
 
 interface NotificationRow {
@@ -20,16 +19,6 @@ interface NotificationRow {
   read: boolean;
   link: string | null;
   createdAt: Date;
-}
-
-function timeAgo(date: Date) {
-  const seconds = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
 }
 
 export function NotificationBell() {
@@ -93,7 +82,7 @@ export function NotificationBell() {
             </button>
           )}
         </div>
-        <ScrollArea className="max-h-80">
+        <div className="max-h-80 overflow-y-auto overscroll-contain scrollbar-thin">
           {notifications.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
               Nothing yet — generate something and it&apos;ll show up here.
@@ -119,7 +108,7 @@ export function NotificationBell() {
               ))}
             </div>
           )}
-        </ScrollArea>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

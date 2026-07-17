@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI QA OS — The AI-Powered Quality Engineering Platform",
+  title: "QAgent — The AI-Powered Quality Engineering Platform",
   description:
     "Requirements to release, orchestrated by AI you control. Bring your own OpenAI, Claude, Gemini, or local model.",
 };

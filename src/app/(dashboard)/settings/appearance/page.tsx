@@ -23,7 +23,7 @@ export default function AppearancePage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Appearance</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Choose how AI QA OS looks on this device.
+          Choose how QAgent looks on this device.
         </p>
       </div>
 

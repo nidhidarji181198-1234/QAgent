@@ -18,6 +18,7 @@ import {
   BookMarked,
   Store,
   Settings,
+  ScanEye,
 } from "lucide-react";
 
 export interface NavItem {
@@ -57,13 +58,14 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
     label: "Quality",
     items: [
       { label: "Bug Center", href: "/bugs", icon: Bug },
+      { label: "AI Inspector", href: "/inspector", icon: ScanEye },
       { label: "Reports", href: "/reports", icon: BarChart3 },
     ],
   },
   {
     label: "Grow",
     items: [
-      { label: "Learning Hub", href: "/learning", icon: GraduationCap, badge: "v2" },
+      { label: "Learning Hub", href: "/learning", icon: GraduationCap },
       { label: "AI Playground", href: "/playground", icon: Sparkles },
       { label: "Templates", href: "/templates", icon: LayoutTemplate },
       { label: "Prompt Library", href: "/prompts", icon: BookMarked },

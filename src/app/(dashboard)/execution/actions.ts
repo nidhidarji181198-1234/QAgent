@@ -6,6 +6,43 @@ import { ExecutionResultStatus, ExecutionType, RunStatus } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentOrgId } from "@/lib/auth/current-org";
 import { getCurrentProjectId } from "@/lib/auth/current-project";
+import { generateRawToken, hashToken } from "@/lib/execution/api-key";
+
+export async function listAutomationScriptsForCi() {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+  return prisma.automationScript.findMany({
+    where: { projectId },
+    select: { id: true, name: true, framework: true },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+export async function getExecutionApiKeyStatus() {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+  const key = await prisma.executionApiKey.findUnique({
+    where: { projectId },
+    select: { createdAt: true },
+  });
+  return { exists: !!key, createdAt: key?.createdAt ?? null, projectId };
+}
+
+/** Rotates (or creates) the project's execution API key. Returns the plaintext token exactly once. */
+export async function generateExecutionApiKey(): Promise<string> {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+
+  const token = generateRawToken(projectId);
+  await prisma.executionApiKey.upsert({
+    where: { projectId },
+    update: { keyHash: hashToken(token) },
+    create: { projectId, keyHash: hashToken(token) },
+  });
+
+  revalidatePath("/execution");
+  return token;
+}
 
 export async function listTestCasesForSelect() {
   const orgId = await getCurrentOrgId();

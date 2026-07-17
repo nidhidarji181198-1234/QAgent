@@ -12,7 +12,8 @@ import { BUG_ANALYSIS_SYSTEM_PROMPT, buildBugAnalysisPrompt } from "@/lib/ai/pro
 import { extractJson } from "@/lib/ai/json";
 import { notify } from "@/lib/notifications";
 import { getJiraCredentials } from "@/app/(dashboard)/settings/integrations/actions";
-import { createJiraIssue } from "@/lib/integrations/jira";
+import { createJiraIssue, linkJiraIssues } from "@/lib/integrations/jira";
+import { findOrCreateJiraTicketRecord } from "@/lib/integrations/ticket-linking";
 
 const draftSchema = z.object({
   rawNotes: z.string().min(15, "Add a bit more detail about what happened."),
@@ -120,21 +121,32 @@ function buildJiraDescription(bug: {
     bug.actualResult ? `Actual: ${bug.actualResult}` : null,
     bug.rootCause ? `Suspected root cause: ${bug.rootCause}` : null,
     `Severity: ${bug.severity} | Priority: ${bug.priority}`,
-    "\nFiled via AI QA OS.",
+    "\nFiled via QAgent.",
   ];
 
   return parts.filter(Boolean).join("\n\n");
 }
 
-export async function pushBugToJira(bugId: string) {
+export async function pushBugToJira(
+  bugId: string,
+  relatedTicketKey?: string,
+): Promise<
+  | { ok: true; key: string; issueTypeUsed: string; linkedTo?: string; linkedAsComment?: boolean }
+  | { ok: false; error: string }
+> {
   const orgId = await getCurrentOrgId();
   const projectId = await getCurrentProjectId(orgId);
 
   const bug = await prisma.bug.findFirst({ where: { id: bugId, projectId } });
-  if (!bug) return "That bug no longer exists.";
+  if (!bug) return { ok: false, error: "That bug no longer exists." };
 
   const creds = await getJiraCredentials(orgId);
-  if (!creds) return "Connect Jira in Settings → Integrations first.";
+  if (!creds) return { ok: false, error: "Connect Jira in Settings → Integrations first." };
+
+  const trimmedTicketKey = relatedTicketKey?.trim();
+  if (trimmedTicketKey && !/^[A-Za-z0-9]+-\d+$/.test(trimmedTicketKey)) {
+    return { ok: false, error: "Enter a valid Jira ticket key, e.g. QA-123, or leave it blank." };
+  }
 
   try {
     const issue = await createJiraIssue(creds, {
@@ -143,15 +155,46 @@ export async function pushBugToJira(bugId: string) {
       description: buildJiraDescription(bug),
     });
 
+    let ticketRecordId: string | undefined;
+    let linkedTo: string | undefined;
+    let linkedAsComment: boolean | undefined;
+
+    if (trimmedTicketKey) {
+      try {
+        const ticketRecord = await findOrCreateJiraTicketRecord({
+          orgId,
+          projectId,
+          ticketKey: trimmedTicketKey,
+        });
+        ticketRecordId = ticketRecord.id;
+        const linkResult = await linkJiraIssues(creds, issue.key, trimmedTicketKey);
+        linkedTo = trimmedTicketKey;
+        linkedAsComment = !linkResult.linked;
+      } catch {
+        // The bug issue itself was created successfully — a failed link shouldn't
+        // roll that back, just surface that the link step didn't complete.
+        linkedTo = undefined;
+      }
+    }
+
     await prisma.bug.update({
       where: { id: bug.id },
-      data: { pushedTo: BugPushTarget.JIRA, externalId: issue.key },
+      data: {
+        pushedTo: BugPushTarget.JIRA,
+        externalId: issue.key,
+        ...(ticketRecordId ? { ticketId: ticketRecordId } : {}),
+      },
     });
 
-    await notify(await getCurrentUserId(), "bug_pushed_jira", `Pushed "${bug.title}" to Jira as ${issue.key}`, "/bugs");
+    await notify(
+      await getCurrentUserId(),
+      "bug_pushed_jira",
+      `Pushed "${bug.title}" to Jira as ${issue.key} (${issue.issueTypeUsed})${linkedTo ? `, linked to ${linkedTo}` : ""}`,
+      "/bugs",
+    );
     revalidatePath("/bugs");
-    return "OK";
+    return { ok: true, key: issue.key, issueTypeUsed: issue.issueTypeUsed, linkedTo, linkedAsComment };
   } catch (err) {
-    return (err as Error).message;
+    return { ok: false, error: (err as Error).message };
   }
 }

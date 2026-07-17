@@ -3,7 +3,17 @@
 import * as React from "react";
 import { useActionState, useTransition } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, PlayCircle, Trash2, XCircle, MinusCircle, Ban } from "lucide-react";
+import {
+  Ban,
+  CheckCircle2,
+  Copy,
+  KeyRound,
+  MinusCircle,
+  PlayCircle,
+  RefreshCw,
+  Trash2,
+  XCircle,
+} from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,22 +24,38 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { recordManualExecution, deleteRun } from "./actions";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { recordManualExecution, deleteRun, generateExecutionApiKey } from "./actions";
 
 interface TestCaseOption {
   id: string;
   title: string;
 }
 
+interface AutomationScriptOption {
+  id: string;
+  name: string;
+  framework: string;
+}
+
 interface RunRow {
   id: string;
   type: string;
   status: string;
+  logs: string | null;
   createdAt: Date;
   results: {
     id: string;
     status: string;
     actualResult: string | null;
+    durationMs: number | null;
     testCase: { title: string } | null;
   }[];
 }
@@ -41,15 +67,53 @@ const STATUS_CONFIG: Record<string, { icon: typeof CheckCircle2; variant: "succe
   BLOCKED: { icon: Ban, variant: "warning" },
 };
 
-export function ExecutionClient({
+function RunCard({ run, onDelete, isDeleting }: { run: RunRow; onDelete: (id: string) => void; isDeleting: boolean }) {
+  const result = run.results[0];
+  const config = STATUS_CONFIG[result?.status ?? ""] ?? STATUS_CONFIG.SKIPPED;
+  const Icon = config.icon;
+  return (
+    <Card>
+      <CardContent className="flex items-center justify-between gap-3 p-4">
+        <div className="flex items-center gap-3">
+          <Icon className="size-5 text-muted-foreground" />
+          <div>
+            <p className="text-sm font-medium">{result?.testCase?.title ?? "Unknown test case"}</p>
+            {result?.actualResult && <p className="text-xs text-muted-foreground">{result.actualResult}</p>}
+            {result?.durationMs != null && (
+              <p className="text-xs text-muted-foreground">{result.durationMs}ms</p>
+            )}
+            <p className="text-xs text-muted-foreground">{new Date(run.createdAt).toLocaleString()}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={config.variant}>{result?.status}</Badge>
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={isDeleting}
+            onClick={() => onDelete(run.id)}
+            className="text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ManualTab({
   testCaseOptions,
-  initialRuns,
+  manualRuns,
+  onDelete,
+  isDeleting,
 }: {
   testCaseOptions: TestCaseOption[];
-  initialRuns: RunRow[];
+  manualRuns: RunRow[];
+  onDelete: (id: string) => void;
+  isDeleting: boolean;
 }) {
   const [error, formAction, isPending] = useActionState(recordManualExecution, undefined);
-  const [isDeleting, startTransition] = useTransition();
   const [testCaseId, setTestCaseId] = React.useState("");
   const [status, setStatus] = React.useState("PASSED");
 
@@ -68,47 +132,8 @@ export function ExecutionClient({
     formAction(formData);
   }
 
-  function handleDelete(id: string) {
-    startTransition(() => deleteRun(id));
-  }
-
-  const passCount = initialRuns.filter((r) => r.results.some((res) => res.status === "PASSED")).length;
-  const failCount = initialRuns.filter((r) => r.results.some((res) => res.status === "FAILED")).length;
-
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-8 px-6 py-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Execution Center</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Record manual test execution results. Automated runs are triggered from your own
-            CI — this tracks and visualizes outcomes, it doesn&apos;t host execution infrastructure.
-          </p>
-        </div>
-        <Badge variant="secondary">v1</Badge>
-      </div>
-
-      <div className="grid grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Total Runs</p>
-            <p className="mt-1 text-2xl font-semibold">{initialRuns.length}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Passed</p>
-            <p className="mt-1 text-2xl font-semibold text-success">{passCount}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Failed</p>
-            <p className="mt-1 text-2xl font-semibold text-destructive">{failCount}</p>
-          </CardContent>
-        </Card>
-      </div>
-
+    <div className="flex flex-col gap-6">
       <Card>
         <CardContent className="p-5">
           {testCaseOptions.length === 0 ? (
@@ -170,52 +195,267 @@ export function ExecutionClient({
       </Card>
 
       <div className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold">Run History ({initialRuns.length})</h2>
-        {initialRuns.length === 0 ? (
+        <h2 className="text-sm font-semibold">Manual Run History ({manualRuns.length})</h2>
+        {manualRuns.length === 0 ? (
           <Card className="border-dashed">
             <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
               <PlayCircle className="size-6 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">No executions recorded yet.</p>
+              <p className="text-sm text-muted-foreground">No manual executions recorded yet.</p>
             </CardContent>
           </Card>
         ) : (
-          initialRuns.map((run) => {
-            const result = run.results[0];
-            const config = STATUS_CONFIG[result?.status ?? ""] ?? STATUS_CONFIG.SKIPPED;
-            const Icon = config.icon;
-            return (
-              <Card key={run.id}>
-                <CardContent className="flex items-center justify-between gap-3 p-4">
-                  <div className="flex items-center gap-3">
-                    <Icon className="size-5 text-muted-foreground" />
-                    <div>
-                      <p className="text-sm font-medium">{result?.testCase?.title ?? "Unknown test case"}</p>
-                      {result?.actualResult && (
-                        <p className="text-xs text-muted-foreground">{result.actualResult}</p>
-                      )}
-                      <p className="text-xs text-muted-foreground">
-                        {new Date(run.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={config.variant}>{result?.status}</Badge>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={isDeleting}
-                      onClick={() => handleDelete(run.id)}
-                      className="text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })
+          manualRuns.map((run) => <RunCard key={run.id} run={run} onDelete={onDelete} isDeleting={isDeleting} />)
         )}
       </div>
+    </div>
+  );
+}
+
+function ciSnippet(scriptId: string, reportUrl: string) {
+  return `- name: Run Playwright tests
+  run: npx playwright test --reporter=json > results.json
+
+- name: Report result to QAgent
+  if: always()
+  run: |
+    STATUS=$([ "\${{ job.status }}" = "success" ] && echo "PASSED" || echo "FAILED")
+    curl -sS -X POST "${reportUrl}" \\
+      -H "Authorization: Bearer \${{ secrets.QA_CI_TOKEN }}" \\
+      -H "Content-Type: application/json" \\
+      -d "{\\"automationScriptId\\":\\"${scriptId}\\",\\"status\\":\\"$STATUS\\"}"`;
+}
+
+function AutomatedTab({
+  scriptOptions,
+  apiKeyExists,
+  apiKeyCreatedAt,
+  automatedRuns,
+  onDelete,
+  isDeleting,
+}: {
+  scriptOptions: AutomationScriptOption[];
+  apiKeyExists: boolean;
+  apiKeyCreatedAt: Date | null;
+  automatedRuns: RunRow[];
+  onDelete: (id: string) => void;
+  isDeleting: boolean;
+}) {
+  const [isGenerating, setIsGenerating] = React.useState(false);
+  const [newToken, setNewToken] = React.useState<string | null>(null);
+  const [scriptId, setScriptId] = React.useState(scriptOptions[0]?.id ?? "");
+  const [reportUrl, setReportUrl] = React.useState("");
+
+  React.useEffect(() => {
+    setReportUrl(`${window.location.origin}/api/execution/report`);
+  }, []);
+
+  async function handleGenerate() {
+    setIsGenerating(true);
+    const token = await generateExecutionApiKey();
+    setIsGenerating(false);
+    setNewToken(token);
+  }
+
+  function copy(text: string) {
+    navigator.clipboard.writeText(text);
+    toast.success("Copied.");
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card className="border-dashed">
+        <CardContent className="p-5 text-sm text-muted-foreground">
+          This app doesn&apos;t run browsers itself — your CI (GitHub Actions, etc.) runs
+          Playwright for real, then calls the webhook below to report the result. That keeps
+          execution in your own infrastructure while results still show up here.
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex flex-col gap-4 p-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold">CI API Key</h2>
+              <p className="text-xs text-muted-foreground">
+                {apiKeyExists
+                  ? `Active since ${new Date(apiKeyCreatedAt!).toLocaleDateString()}`
+                  : "No key generated yet — CI can't report results until one exists."}
+              </p>
+            </div>
+            <Button size="sm" variant={apiKeyExists ? "outline" : "brand"} disabled={isGenerating} onClick={handleGenerate} className="gap-1.5">
+              {apiKeyExists ? <RefreshCw className="size-3.5" /> : <KeyRound className="size-3.5" />}
+              {isGenerating ? "Generating…" : apiKeyExists ? "Rotate Key" : "Generate Key"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {scriptOptions.length > 0 && (
+        <Card>
+          <CardContent className="flex flex-col gap-3 p-5">
+            <h2 className="text-sm font-semibold">CI Snippet</h2>
+            <Select value={scriptId} onValueChange={setScriptId}>
+              <SelectTrigger className="w-full sm:w-72">
+                <SelectValue placeholder="Choose an automation script…" />
+              </SelectTrigger>
+              <SelectContent>
+                {scriptOptions.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {scriptId && (
+              <div className="relative">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="absolute right-2 top-2 gap-1.5"
+                  onClick={() => copy(ciSnippet(scriptId, reportUrl))}
+                >
+                  <Copy className="size-3.5" />
+                  Copy
+                </Button>
+                <pre className="overflow-auto rounded-lg bg-[#0d1117] p-4 text-xs leading-relaxed text-[#e6edf3]">
+                  <code>{ciSnippet(scriptId, reportUrl)}</code>
+                </pre>
+              </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              Add the token from &quot;Generate Key&quot; above as a{" "}
+              <code className="rounded bg-muted px-1">QA_CI_TOKEN</code> secret in your CI
+              provider — never paste it directly into a workflow file.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-sm font-semibold">Automated Run History ({automatedRuns.length})</h2>
+        {automatedRuns.length === 0 ? (
+          <Card className="border-dashed">
+            <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
+              <PlayCircle className="size-6 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">
+                No automated results reported yet — wire up the CI snippet above.
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          automatedRuns.map((run) => <RunCard key={run.id} run={run} onDelete={onDelete} isDeleting={isDeleting} />)
+        )}
+      </div>
+
+      <Dialog open={!!newToken} onOpenChange={(open) => !open && setNewToken(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Your CI token</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Copy this now — it won&apos;t be shown again. Store it as a secret in your CI
+            provider (e.g. <code className="rounded bg-muted px-1">QA_CI_TOKEN</code> in GitHub
+            Actions).
+          </p>
+          <div className="flex items-start gap-2 rounded-lg border border-border bg-muted px-3 py-2">
+            <code className="min-w-0 flex-1 break-all text-xs leading-relaxed">{newToken}</code>
+            <Button size="icon" variant="ghost" className="shrink-0" onClick={() => newToken && copy(newToken)}>
+              <Copy className="size-4" />
+            </Button>
+          </div>
+          <DialogFooter>
+            <Button variant="brand" onClick={() => setNewToken(null)}>
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export function ExecutionClient({
+  testCaseOptions,
+  scriptOptions,
+  apiKeyExists,
+  apiKeyCreatedAt,
+  initialRuns,
+}: {
+  testCaseOptions: TestCaseOption[];
+  scriptOptions: AutomationScriptOption[];
+  apiKeyExists: boolean;
+  apiKeyCreatedAt: Date | null;
+  initialRuns: RunRow[];
+}) {
+  const [isDeleting, startTransition] = useTransition();
+
+  function handleDelete(id: string) {
+    startTransition(() => deleteRun(id));
+  }
+
+  const passCount = initialRuns.filter((r) => r.results.some((res) => res.status === "PASSED")).length;
+  const failCount = initialRuns.filter((r) => r.results.some((res) => res.status === "FAILED")).length;
+  const manualRuns = initialRuns.filter((r) => r.type === "MANUAL");
+  const automatedRuns = initialRuns.filter((r) => r.type === "AUTOMATED");
+
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-8 px-6 py-8">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Execution Center</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Record manual results, or wire your CI to report automated ones — this app tracks
+            and visualizes outcomes, it doesn&apos;t host execution infrastructure.
+          </p>
+        </div>
+        <Badge variant="secondary">v1</Badge>
+      </div>
+
+      <div className="grid grid-cols-3 gap-4">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">Total Runs</p>
+            <p className="mt-1 text-2xl font-semibold">{initialRuns.length}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">Passed</p>
+            <p className="mt-1 text-2xl font-semibold text-success">{passCount}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">Failed</p>
+            <p className="mt-1 text-2xl font-semibold text-destructive">{failCount}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Tabs defaultValue="manual">
+        <TabsList>
+          <TabsTrigger value="manual">Manual</TabsTrigger>
+          <TabsTrigger value="automated">Automated</TabsTrigger>
+        </TabsList>
+        <TabsContent value="manual">
+          <ManualTab
+            testCaseOptions={testCaseOptions}
+            manualRuns={manualRuns}
+            onDelete={handleDelete}
+            isDeleting={isDeleting}
+          />
+        </TabsContent>
+        <TabsContent value="automated">
+          <AutomatedTab
+            scriptOptions={scriptOptions}
+            apiKeyExists={apiKeyExists}
+            apiKeyCreatedAt={apiKeyCreatedAt}
+            automatedRuns={automatedRuns}
+            onDelete={handleDelete}
+            isDeleting={isDeleting}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

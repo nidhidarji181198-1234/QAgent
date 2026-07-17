@@ -76,3 +76,10 @@ export async function deletePrompt(id: string) {
   await prisma.prompt.deleteMany({ where: { id, orgId } });
   revalidatePath("/prompts");
 }
+
+export async function toggleSharePrompt(id: string, isShared: boolean) {
+  const orgId = await getCurrentOrgId();
+  await prisma.prompt.updateMany({ where: { id, orgId }, data: { isShared } });
+  revalidatePath("/prompts");
+  revalidatePath("/marketplace");
+}

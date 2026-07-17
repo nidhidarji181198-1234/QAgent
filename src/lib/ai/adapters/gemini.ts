@@ -34,9 +34,13 @@ export class GeminiAdapter implements AIProviderAdapter {
         role: m.role === "assistant" ? "model" : "user",
         parts: [
           { text: m.content },
-          ...(m.images?.map((url) => ({
-            inline_data: { mime_type: "image/png", data: url },
-          })) ?? []),
+          ...(m.images?.map((url) => {
+            // inline_data.data must be the raw base64 payload, not the "data:...;base64," prefix.
+            const match = url.match(/^data:([^;]+);base64,(.+)$/);
+            return match
+              ? { inline_data: { mime_type: match[1], data: match[2] } }
+              : { inline_data: { mime_type: "image/png", data: url } };
+          }) ?? []),
         ],
       }));
     return { system, contents };

@@ -14,8 +14,8 @@ export class OpenRouterAdapter extends OpenAICompatibleAdapter {
         jsonMode: true,
       },
       {
-        "HTTP-Referer": "https://ai-qa-os.app",
-        "X-Title": "AI QA OS",
+        "HTTP-Referer": "https://qagent.app",
+        "X-Title": "QAgent",
       },
     );
   }

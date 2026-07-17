@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useActionState, useTransition } from "react";
 import { toast } from "sonner";
-import { BookMarked, CheckCircle2, ChevronDown, Plus, Save, Trash2 } from "lucide-react";
+import { BookMarked, CheckCircle2, ChevronDown, Plus, Save, Store, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,11 +18,19 @@ import {
 } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
-import { createPrompt, deactivatePrompt, deletePrompt, setActivePrompt, updatePromptContent } from "./actions";
+import {
+  createPrompt,
+  deactivatePrompt,
+  deletePrompt,
+  setActivePrompt,
+  toggleSharePrompt,
+  updatePromptContent,
+} from "./actions";
 
 const MODULES = [
   "REQUIREMENTS", "TICKETS", "TEST_PLANNING", "TEST_CASES", "AUTOMATION",
-  "API_TESTING", "TEST_DATA", "BUGS", "REPORTING", "PLAYGROUND", "ASSISTANT",
+  "API_TESTING", "TEST_DATA", "BUGS", "REPORTING", "PLAYGROUND", "ASSISTANT", "LEARNING_HUB", "DAILY_ASSISTANT",
+  "INSPECTOR",
 ] as const;
 
 interface PromptRow {
@@ -32,6 +40,7 @@ interface PromptRow {
   description: string | null;
   content: string;
   isDefault: boolean;
+  isShared: boolean;
   createdAt: Date;
 }
 
@@ -94,6 +103,13 @@ export function PromptsClient({ initialPrompts }: { initialPrompts: PromptRow[] 
         await setActivePrompt(prompt.id);
         toast.success(`"${prompt.name}" is now active for ${prompt.module.replace(/_/g, " ")}.`);
       }
+    });
+  }
+
+  function handleToggleShare(prompt: PromptRow) {
+    startTransition(async () => {
+      await toggleSharePrompt(prompt.id, !prompt.isShared);
+      toast.success(prompt.isShared ? "Removed from Marketplace." : "Shared to Marketplace.");
     });
   }
 
@@ -191,6 +207,16 @@ export function PromptsClient({ initialPrompts }: { initialPrompts: PromptRow[] 
                     </div>
                   </CollapsibleTrigger>
                   <Badge variant="secondary">{prompt.module.replace(/_/g, " ")}</Badge>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={isDeleting}
+                    onClick={() => handleToggleShare(prompt)}
+                    title={prompt.isShared ? "Shared to Marketplace — click to unshare" : "Share to Marketplace"}
+                    className={cn(prompt.isShared ? "text-primary" : "text-muted-foreground")}
+                  >
+                    <Store className="size-4" />
+                  </Button>
                   {prompt.isDefault ? (
                     <Badge variant="success" className="gap-1">
                       <CheckCircle2 className="size-3" />

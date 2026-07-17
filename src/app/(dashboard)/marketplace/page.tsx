@@ -1,13 +1,10 @@
-import { Store } from "lucide-react";
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { listSharedPrompts, listSharedTemplates } from "./actions";
+import { MarketplaceClient } from "./marketplace-client";
 
-export default function MarketplacePage() {
-  return (
-    <ModulePlaceholder
-      icon={Store}
-      title="Marketplace"
-      description="Share and import prompts and templates across your organization."
-      tier="v1.5"
-    />
-  );
+export default async function MarketplacePage() {
+  const [sharedPrompts, sharedTemplates] = await Promise.all([
+    listSharedPrompts(),
+    listSharedTemplates(),
+  ]);
+  return <MarketplaceClient sharedPrompts={sharedPrompts} sharedTemplates={sharedTemplates} />;
 }

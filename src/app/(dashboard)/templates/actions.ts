@@ -55,3 +55,10 @@ export async function deleteTemplate(id: string) {
   await prisma.template.deleteMany({ where: { id, orgId } });
   revalidatePath("/templates");
 }
+
+export async function toggleShareTemplate(id: string, isShared: boolean) {
+  const orgId = await getCurrentOrgId();
+  await prisma.template.updateMany({ where: { id, orgId }, data: { isShared } });
+  revalidatePath("/templates");
+  revalidatePath("/marketplace");
+}

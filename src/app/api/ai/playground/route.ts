@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
+import { QAModule } from "@prisma/client";
 import { getCurrentOrgId } from "@/lib/auth/current-org";
 import { resolveProviderById } from "@/lib/ai/ai-service";
+import { getEffectiveSystemPrompt } from "@/lib/ai/prompt-resolver";
+import { PLAYGROUND_SYSTEM_PROMPT } from "@/lib/ai/prompts/playground";
 import type { ChatMessage } from "@/lib/ai/types";
 
 export async function POST(req: NextRequest) {
@@ -28,11 +31,19 @@ export async function POST(req: NextRequest) {
     return new Response((err as Error).message, { status: 400 });
   }
 
+  const systemPrompt = await getEffectiveSystemPrompt(orgId, QAModule.PLAYGROUND, PLAYGROUND_SYSTEM_PROMPT);
+  const messagesWithSystem: ChatMessage[] = [{ role: "system", content: systemPrompt }, ...messages];
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       try {
-        for await (const chunk of adapter.stream({ model, messages, temperature: 0.5, maxTokens: 4096 })) {
+        for await (const chunk of adapter.stream({
+          model,
+          messages: messagesWithSystem,
+          temperature: 0.5,
+          maxTokens: 4096,
+        })) {
           if (chunk.delta) controller.enqueue(encoder.encode(chunk.delta));
         }
       } catch (err) {
