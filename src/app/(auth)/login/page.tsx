@@ -1,16 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useActionState } from "react";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Card, CardContent } from "@/components/ui/card";
 import { loginAction } from "./actions";
 
 export default function LoginPage() {
   const [error, formAction, isPending] = useActionState(loginAction, undefined);
+  const [rememberMe, setRememberMe] = useState(false);
 
   return (
     <div className="flex min-h-svh items-center justify-center bg-background px-4">
@@ -36,6 +39,20 @@ export default function LoginPage() {
                 <Label htmlFor="password">Password</Label>
                 <Input id="password" name="password" type="password" placeholder="••••••••" required />
               </div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="rememberMe" className="text-sm font-normal text-muted-foreground">
+                  Remember me
+                </Label>
+                <Switch
+                  id="rememberMe"
+                  name="rememberMe"
+                  checked={rememberMe}
+                  onCheckedChange={setRememberMe}
+                />
+              </div>
+              <Link href="/forgot-password" className="-mt-2 text-right text-xs text-muted-foreground hover:text-primary hover:underline">
+                Forgot password?
+              </Link>
               {error && <p className="text-sm text-destructive">{error}</p>}
               <Button type="submit" variant="brand" className="mt-2" disabled={isPending}>
                 {isPending ? "Signing in…" : "Sign in"}

@@ -1,11 +1,14 @@
 "use server";
 
 import bcrypt from "bcryptjs";
+import { headers } from "next/headers";
 import { AuthError } from "next-auth";
 import { Prisma, OrgRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { signIn } from "@/lib/auth/auth";
 import { registerSchema } from "@/lib/validations/auth";
+import { registerRateLimiter } from "@/lib/rate-limit";
+import { sendVerificationEmail } from "@/lib/auth/email-verification";
 
 function slugify(input: string) {
   return input
@@ -16,6 +19,12 @@ function slugify(input: string) {
 }
 
 export async function registerAction(_prevState: string | undefined, formData: FormData) {
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const rateLimit = await registerRateLimiter.check(`register:${ip}`);
+  if (!rateLimit.allowed) {
+    return "Too many sign-up attempts. Please wait a while and try again.";
+  }
+
   const parsed = registerSchema.safeParse({
     name: formData.get("name"),
     orgName: formData.get("orgName"),
@@ -37,8 +46,10 @@ export async function registerAction(_prevState: string | undefined, formData: F
   const passwordHash = await bcrypt.hash(password, 10);
   const baseSlug = slugify(orgName) || "workspace";
 
+  let createdUser: { id: string; email: string; name: string | null };
+
   try {
-    await prisma.$transaction(async (tx) => {
+    createdUser = await prisma.$transaction(async (tx) => {
       let slug = baseSlug;
       for (let attempt = 0; await tx.organization.findUnique({ where: { slug } }); attempt++) {
         slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
@@ -50,6 +61,7 @@ export async function registerAction(_prevState: string | undefined, formData: F
       await tx.membership.create({
         data: { userId: user.id, orgId: org.id, role: OrgRole.OWNER },
       });
+      return user;
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -57,6 +69,11 @@ export async function registerAction(_prevState: string | undefined, formData: F
     }
     throw error;
   }
+
+  // Best-effort — never blocks sign-in/account creation on an email-provider hiccup.
+  await sendVerificationEmail(createdUser).catch((error) => {
+    console.error(`Failed to send verification email to ${createdUser.email}:`, error);
+  });
 
   try {
     await signIn("credentials", { email, password, redirectTo: "/dashboard" });

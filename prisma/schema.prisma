@@ -52,17 +52,20 @@ model VerificationToken {
 // =========================================================
 
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String    @unique
-  emailVerified DateTime?
-  image         String?
-  passwordHash  String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                  String    @id @default(cuid())
+  name                String?
+  email               String    @unique
+  emailVerified       DateTime?
+  image               String?
+  passwordHash        String?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   accounts         Account[]
   sessions         Session[]
+  userSessions     UserSession[]
   memberships      Membership[]
   activityLogs     ActivityLog[]
   notifications    Notification[]
@@ -70,6 +73,26 @@ model User {
   templatesCreated Template[]    @relation("TemplateCreatedBy")
   bugsAssigned     Bug[]         @relation("BugAssignee")
   ticketsAssigned  Ticket[]      @relation("TicketAssignee")
+}
+
+/// App-owned session-tracking table, separate from Auth.js's own `Session` model (which is only
+/// used for OAuth adapter bookkeeping since credentials logins use the JWT strategy). A row's id
+/// is embedded in the JWT as "sessionId" so a session can be validated/revoked without switching
+/// the whole app to database session strategy.
+model UserSession {
+  id           String    @id @default(cuid())
+  userId       String
+  rememberMe   Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  lastActiveAt DateTime  @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  ip           String?
+  userAgent    String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 enum OrgRole {

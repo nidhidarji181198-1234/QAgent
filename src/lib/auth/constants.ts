@@ -1,0 +1,7 @@
+export const IDLE_TTL_MS = 30 * 60 * 1000;
+export const REMEMBER_ME_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const SLIDE_REFRESH_THRESHOLD_MS = 5 * 60 * 1000;
+
+export const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+export const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
+export const LOCKOUT_DURATION_MINUTES = LOCKOUT_DURATION_MS / 60_000;
