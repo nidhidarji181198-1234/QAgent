@@ -15,7 +15,7 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.18 0.01 260);
 
-  --primary: oklch(0.55 0.22 280);
+  --primary: oklch(0.56 0.19 266);
   --primary-foreground: oklch(0.98 0 0);
 
   --secondary: oklch(0.96 0.01 260);
@@ -24,21 +24,28 @@
   --muted: oklch(0.96 0.01 260);
   --muted-foreground: oklch(0.5 0.02 260);
 
-  --accent: oklch(0.94 0.03 280);
-  --accent-foreground: oklch(0.25 0.05 280);
+  --accent: oklch(0.94 0.025 266);
+  --accent-foreground: oklch(0.25 0.05 266);
 
-  --destructive: oklch(0.58 0.24 27);
+  --destructive: oklch(0.58 0.2 27);
   --destructive-foreground: oklch(0.98 0 0);
 
-  --success: oklch(0.6 0.16 150);
-  --warning: oklch(0.75 0.16 80);
+  --success: oklch(0.6 0.14 150);
+  --warning: oklch(0.75 0.15 80);
+  --info: oklch(0.6 0.15 240);
+
+  /* Additional accent palette — available for badges, tags, and highlights */
+  --accent-purple: oklch(0.6 0.19 300);
+  --accent-cyan: oklch(0.7 0.13 200);
+  --accent-emerald: oklch(0.62 0.14 155);
+  --accent-orange: oklch(0.72 0.15 55);
 
   --border: oklch(0.9 0.01 260);
   --input: oklch(0.9 0.01 260);
-  --ring: oklch(0.55 0.22 280);
+  --ring: oklch(0.56 0.19 266);
 
   /* Brand gradient — used by the AI Brain, glass cards, and accent CTAs */
-  --brand-gradient: linear-gradient(135deg, oklch(0.6 0.24 285), oklch(0.65 0.2 250), oklch(0.7 0.18 200));
+  --brand-gradient: linear-gradient(135deg, oklch(0.6 0.22 290), oklch(0.62 0.18 260), oklch(0.68 0.16 205));
 
   --sidebar: oklch(0.98 0.003 260);
   --sidebar-foreground: oklch(0.25 0.01 260);
@@ -55,7 +62,7 @@
   --popover: oklch(0.17 0.012 260);
   --popover-foreground: oklch(0.95 0.005 260);
 
-  --primary: oklch(0.7 0.19 280);
+  --primary: oklch(0.72 0.16 266);
   --primary-foreground: oklch(0.14 0.01 260);
 
   --secondary: oklch(0.22 0.014 260);
@@ -64,20 +71,26 @@
   --muted: oklch(0.22 0.014 260);
   --muted-foreground: oklch(0.65 0.02 260);
 
-  --accent: oklch(0.26 0.04 280);
-  --accent-foreground: oklch(0.92 0.02 280);
+  --accent: oklch(0.26 0.035 266);
+  --accent-foreground: oklch(0.92 0.02 266);
 
-  --destructive: oklch(0.65 0.22 27);
+  --destructive: oklch(0.68 0.18 27);
   --destructive-foreground: oklch(0.98 0 0);
 
-  --success: oklch(0.7 0.16 150);
-  --warning: oklch(0.8 0.16 80);
+  --success: oklch(0.7 0.14 150);
+  --warning: oklch(0.8 0.15 80);
+  --info: oklch(0.7 0.14 240);
+
+  --accent-purple: oklch(0.72 0.17 300);
+  --accent-cyan: oklch(0.78 0.12 200);
+  --accent-emerald: oklch(0.72 0.13 155);
+  --accent-orange: oklch(0.78 0.14 55);
 
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.7 0.19 280);
+  --ring: oklch(0.72 0.16 266);
 
-  --brand-gradient: linear-gradient(135deg, oklch(0.62 0.25 285), oklch(0.6 0.22 255), oklch(0.62 0.2 210));
+  --brand-gradient: linear-gradient(135deg, oklch(0.64 0.22 290), oklch(0.64 0.19 260), oklch(0.66 0.17 205));
 
   --sidebar: oklch(0.16 0.012 260);
   --sidebar-foreground: oklch(0.88 0.01 260);
@@ -103,6 +116,11 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-accent-purple: var(--accent-purple);
+  --color-accent-cyan: var(--accent-cyan);
+  --color-accent-emerald: var(--accent-emerald);
+  --color-accent-orange: var(--accent-orange);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

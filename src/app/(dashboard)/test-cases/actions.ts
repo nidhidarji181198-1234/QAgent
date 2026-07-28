@@ -33,7 +33,7 @@ export async function listTestCases() {
 const VALID_PRIORITIES = new Set(Object.values(Priority));
 const VALID_SEVERITIES = new Set(Object.values(Severity));
 
-async function generateAndSaveTestCases(params: {
+export async function generateAndSaveTestCases(params: {
   orgId: string;
   projectId: string;
   title: string;

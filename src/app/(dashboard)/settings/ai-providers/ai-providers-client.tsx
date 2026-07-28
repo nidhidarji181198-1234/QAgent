@@ -57,6 +57,7 @@ const MODULES = [
   { key: "LEARNING_HUB", label: "Learning Hub" },
   { key: "DAILY_ASSISTANT", label: "Today's QA Assistant" },
   { key: "INSPECTOR", label: "AI QA Inspector" },
+  { key: "COPILOT", label: "AI QA Copilot" },
 ] as const;
 
 function AddProviderDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {

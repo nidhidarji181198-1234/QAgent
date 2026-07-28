@@ -19,6 +19,7 @@ import {
   Store,
   Settings,
   ScanEye,
+  Wand2,
 } from "lucide-react";
 
 export interface NavItem {
@@ -59,6 +60,7 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: "Bug Center", href: "/bugs", icon: Bug },
       { label: "AI Inspector", href: "/inspector", icon: ScanEye },
+      { label: "AI QA Copilot", href: "/copilot", icon: Wand2 },
       { label: "Reports", href: "/reports", icon: BarChart3 },
     ],
   },

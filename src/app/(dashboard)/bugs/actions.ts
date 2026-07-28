@@ -11,9 +11,17 @@ import { getEffectiveSystemPrompt } from "@/lib/ai/prompt-resolver";
 import { BUG_ANALYSIS_SYSTEM_PROMPT, buildBugAnalysisPrompt } from "@/lib/ai/prompts/bugs";
 import { extractJson } from "@/lib/ai/json";
 import { notify } from "@/lib/notifications";
-import { getJiraCredentials } from "@/app/(dashboard)/settings/integrations/actions";
+import {
+  getJiraCredentials,
+  getGithubCredentials,
+  getAzureDevOpsCredentials,
+  getZohoCredentials,
+} from "@/app/(dashboard)/settings/integrations/actions";
 import { createJiraIssue, linkJiraIssues } from "@/lib/integrations/jira";
 import { findOrCreateJiraTicketRecord } from "@/lib/integrations/ticket-linking";
+import { createGithubIssue } from "@/lib/integrations/github-issues";
+import { createAzureWorkItem } from "@/lib/integrations/azure-devops";
+import { createZohoBug } from "@/lib/integrations/zoho";
 
 const draftSchema = z.object({
   rawNotes: z.string().min(15, "Add a bit more detail about what happened."),
@@ -194,6 +202,106 @@ export async function pushBugToJira(
     );
     revalidatePath("/bugs");
     return { ok: true, key: issue.key, issueTypeUsed: issue.issueTypeUsed, linkedTo, linkedAsComment };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+export async function pushBugToGithub(
+  bugId: string,
+): Promise<{ ok: true; number: number } | { ok: false; error: string }> {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+
+  const bug = await prisma.bug.findFirst({ where: { id: bugId, projectId } });
+  if (!bug) return { ok: false, error: "That bug no longer exists." };
+
+  const creds = await getGithubCredentials(orgId);
+  if (!creds) return { ok: false, error: "Connect GitHub in Settings → Integrations first." };
+
+  try {
+    const issue = await createGithubIssue(
+      { repo: creds.repo, token: creds.token },
+      { title: bug.title, body: buildJiraDescription(bug), labels: ["bug"] },
+    );
+
+    await prisma.bug.update({
+      where: { id: bug.id },
+      data: { pushedTo: BugPushTarget.GITHUB, externalId: `#${issue.number}` },
+    });
+
+    await notify(
+      await getCurrentUserId(),
+      "bug_pushed_github",
+      `Pushed "${bug.title}" to GitHub as #${issue.number}`,
+      "/bugs",
+    );
+    revalidatePath("/bugs");
+    return { ok: true, number: issue.number };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+export async function pushBugToAzureDevOps(
+  bugId: string,
+): Promise<{ ok: true; id: number; workItemTypeUsed: string } | { ok: false; error: string }> {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+
+  const bug = await prisma.bug.findFirst({ where: { id: bugId, projectId } });
+  if (!bug) return { ok: false, error: "That bug no longer exists." };
+
+  const creds = await getAzureDevOpsCredentials(orgId);
+  if (!creds) return { ok: false, error: "Connect Azure DevOps in Settings → Integrations first." };
+
+  try {
+    const workItem = await createAzureWorkItem(creds, { title: bug.title, description: buildJiraDescription(bug) });
+
+    await prisma.bug.update({
+      where: { id: bug.id },
+      data: { pushedTo: BugPushTarget.AZURE, externalId: String(workItem.id) },
+    });
+
+    await notify(
+      await getCurrentUserId(),
+      "bug_pushed_azure",
+      `Pushed "${bug.title}" to Azure DevOps as work item #${workItem.id} (${workItem.workItemTypeUsed})`,
+      "/bugs",
+    );
+    revalidatePath("/bugs");
+    return { ok: true, id: workItem.id, workItemTypeUsed: workItem.workItemTypeUsed };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+export async function pushBugToZoho(
+  bugId: string,
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+
+  const bug = await prisma.bug.findFirst({ where: { id: bugId, projectId } });
+  if (!bug) return { ok: false, error: "That bug no longer exists." };
+
+  const creds = await getZohoCredentials(orgId);
+  if (!creds) return { ok: false, error: "Connect Zoho in Settings → Integrations first." };
+
+  try {
+    const zohoBug = await createZohoBug(creds, creds.projectId, {
+      title: bug.title,
+      description: buildJiraDescription(bug),
+    });
+
+    await prisma.bug.update({
+      where: { id: bug.id },
+      data: { pushedTo: BugPushTarget.ZOHO, externalId: zohoBug.id },
+    });
+
+    await notify(await getCurrentUserId(), "bug_pushed_zoho", `Pushed "${bug.title}" to Zoho as bug ${zohoBug.id}`, "/bugs");
+    revalidatePath("/bugs");
+    return { ok: true, id: zohoBug.id };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }

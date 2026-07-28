@@ -29,21 +29,19 @@ export async function listApiTestCases() {
   });
 }
 
-export async function generateApiTestCases(_prevState: string | undefined, formData: FormData) {
-  const parsed = generateSchema.safeParse({ endpointDescription: formData.get("endpointDescription") });
-  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Invalid input.";
-
-  const orgId = await getCurrentOrgId();
-  const projectId = await getCurrentProjectId(orgId);
-
+export async function generateAndSaveApiTestCases(params: {
+  orgId: string;
+  projectId: string;
+  endpointDescription: string;
+}): Promise<string> {
   let resolved;
   try {
-    resolved = await resolveModuleAI({ orgId, projectId, module: QAModule.API_TESTING });
+    resolved = await resolveModuleAI({ orgId: params.orgId, projectId: params.projectId, module: QAModule.API_TESTING });
   } catch (err) {
     return (err as Error).message;
   }
 
-  const systemPrompt = await getEffectiveSystemPrompt(orgId, QAModule.API_TESTING, API_TEST_SYSTEM_PROMPT);
+  const systemPrompt = await getEffectiveSystemPrompt(params.orgId, QAModule.API_TESTING, API_TEST_SYSTEM_PROMPT);
 
   let result;
   try {
@@ -53,7 +51,7 @@ export async function generateApiTestCases(_prevState: string | undefined, formD
       maxTokens: resolved.maxTokens,
       messages: [
         { role: "system", content: systemPrompt },
-        { role: "user", content: buildApiTestPrompt(parsed.data.endpointDescription) },
+        { role: "user", content: buildApiTestPrompt(params.endpointDescription) },
       ],
     });
   } catch (err) {
@@ -77,7 +75,7 @@ export async function generateApiTestCases(_prevState: string | undefined, formD
 
   await prisma.testCase.createMany({
     data: parsedResult.testCases.map((tc) => ({
-      projectId,
+      projectId: params.projectId,
       title: tc.title,
       format: TestCaseFormat.MANUAL,
       tags: Array.from(new Set([...(Array.isArray(tc.tags) ? tc.tags : []), "api"])),
@@ -97,6 +95,16 @@ export async function generateApiTestCases(_prevState: string | undefined, formD
 
   revalidatePath("/api-testing");
   return "OK";
+}
+
+export async function generateApiTestCases(_prevState: string | undefined, formData: FormData) {
+  const parsed = generateSchema.safeParse({ endpointDescription: formData.get("endpointDescription") });
+  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Invalid input.";
+
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+
+  return generateAndSaveApiTestCases({ orgId, projectId, endpointDescription: parsed.data.endpointDescription });
 }
 
 export async function deleteApiTestCase(id: string) {

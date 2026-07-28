@@ -36,30 +36,23 @@ const generateSchema = z.object({
   testCaseId: z.string().min(1, "Pick a test case to automate."),
 });
 
-export async function generateAutomationScript(_prevState: string | undefined, formData: FormData) {
-  const parsed = generateSchema.safeParse({ testCaseId: formData.get("testCaseId") });
-  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Invalid input.";
-
-  const orgId = await getCurrentOrgId();
-  const projectId = await getCurrentProjectId(orgId);
-
-  const testCase = await prisma.testCase.findFirst({
-    where: { id: parsed.data.testCaseId, projectId },
-  });
-  if (!testCase) return "That test case no longer exists.";
-
+export async function generateAndSaveAutomationScript(params: {
+  orgId: string;
+  projectId: string;
+  title: string;
+  steps: string[];
+  expectedResult: string;
+  preconditions?: string | null;
+  testCaseId?: string;
+}): Promise<string> {
   let resolved;
   try {
-    resolved = await resolveModuleAI({ orgId, projectId, module: QAModule.AUTOMATION });
+    resolved = await resolveModuleAI({ orgId: params.orgId, projectId: params.projectId, module: QAModule.AUTOMATION });
   } catch (err) {
     return (err as Error).message;
   }
 
-  const steps = Array.isArray(testCase.steps)
-    ? (testCase.steps as unknown[]).filter((s): s is string => typeof s === "string")
-    : [];
-
-  const systemPrompt = await getEffectiveSystemPrompt(orgId, QAModule.AUTOMATION, AUTOMATION_SYSTEM_PROMPT);
+  const systemPrompt = await getEffectiveSystemPrompt(params.orgId, QAModule.AUTOMATION, AUTOMATION_SYSTEM_PROMPT);
 
   let result;
   try {
@@ -72,10 +65,10 @@ export async function generateAutomationScript(_prevState: string | undefined, f
         {
           role: "user",
           content: buildAutomationPrompt({
-            title: testCase.title,
-            steps,
-            expectedResult: testCase.expectedResult,
-            preconditions: testCase.preconditions,
+            title: params.title,
+            steps: params.steps,
+            expectedResult: params.expectedResult,
+            preconditions: params.preconditions,
           }),
         },
       ],
@@ -89,18 +82,45 @@ export async function generateAutomationScript(_prevState: string | undefined, f
 
   await prisma.automationScript.create({
     data: {
-      projectId,
-      testCaseId: testCase.id,
-      name: testCase.title,
+      projectId: params.projectId,
+      testCaseId: params.testCaseId,
+      name: params.title,
       code,
       generatedByAI: true,
     },
   });
 
-  await notify(await getCurrentUserId(), "automation_generated", `Generated Playwright script for "${testCase.title}"`, "/automation");
+  await notify(await getCurrentUserId(), "automation_generated", `Generated Playwright script for "${params.title}"`, "/automation");
 
   revalidatePath("/automation");
   return "OK";
+}
+
+export async function generateAutomationScript(_prevState: string | undefined, formData: FormData) {
+  const parsed = generateSchema.safeParse({ testCaseId: formData.get("testCaseId") });
+  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Invalid input.";
+
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+
+  const testCase = await prisma.testCase.findFirst({
+    where: { id: parsed.data.testCaseId, projectId },
+  });
+  if (!testCase) return "That test case no longer exists.";
+
+  const steps = Array.isArray(testCase.steps)
+    ? (testCase.steps as unknown[]).filter((s): s is string => typeof s === "string")
+    : [];
+
+  return generateAndSaveAutomationScript({
+    orgId,
+    projectId,
+    title: testCase.title,
+    steps,
+    expectedResult: testCase.expectedResult,
+    preconditions: testCase.preconditions,
+    testCaseId: testCase.id,
+  });
 }
 
 export async function deleteAutomationScript(id: string) {

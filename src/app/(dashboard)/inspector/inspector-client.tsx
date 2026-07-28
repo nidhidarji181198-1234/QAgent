@@ -5,11 +5,13 @@ import { useActionState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  Bot,
   Camera,
   CheckCircle2,
   ChevronDown,
   Download,
   GitMerge,
+  Loader2,
   Plus,
   ScanEye,
   Sparkles,
@@ -44,6 +46,8 @@ import {
   deleteIssue,
   mergeIssues,
   exportSessionMarkdown,
+  startAutonomousInspection,
+  getInspectionProgress,
 } from "./actions";
 
 interface SessionRow {
@@ -55,6 +59,11 @@ interface SessionRow {
   url: string | null;
   startedAt: Date;
   endedAt: Date | null;
+  status?: string;
+  pagesVisited?: number;
+  maxPages?: number | null;
+  interactive?: boolean;
+  errorMessage?: string | null;
   _count: { issues: number };
 }
 
@@ -256,6 +265,166 @@ function CaptureForm({ sessionId, onCaptured }: { sessionId: string; onCaptured:
         {isPending ? "Analyzing…" : "Analyze Screenshot"}
       </Button>
     </form>
+  );
+}
+
+function AutonomousInspectionForm({ onStarted }: { onStarted: (sessionId: string) => void }) {
+  const [error, formAction, isPending] = useActionState(startAutonomousInspection, undefined);
+  const [showLogin, setShowLogin] = React.useState(false);
+  const [interactive, setInteractive] = React.useState(false);
+  const [acknowledged, setAcknowledged] = React.useState(false);
+  const formRef = React.useRef<HTMLFormElement>(null);
+
+  React.useEffect(() => {
+    if (!error) return;
+    if (error.includes(" ")) {
+      toast.error(error);
+    } else {
+      onStarted(error);
+      formRef.current?.reset();
+      setInteractive(false);
+      setAcknowledged(false);
+      toast.success("Autonomous inspection started — crawling in the background.");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
+
+  return (
+    <form ref={formRef} action={formAction} className="flex flex-col gap-3">
+      <input type="hidden" name="interactive" value={interactive ? "true" : "false"} />
+      <input type="hidden" name="acknowledged" value={acknowledged ? "true" : "false"} />
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="targetUrl">Target URL</Label>
+        <Input id="targetUrl" name="targetUrl" placeholder="https://your-app.com" required />
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setShowLogin((v) => !v)}
+        className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-primary"
+      >
+        <ChevronDown className={cn("size-3 transition-transform", showLogin && "rotate-180")} />
+        {showLogin ? "Hide" : "Add"} login credentials (if the URL requires sign-in)
+      </button>
+
+      {showLogin && (
+        <div className="grid gap-2 rounded-lg border border-dashed border-border p-3 sm:grid-cols-3">
+          <Input name="loginUrl" placeholder="Login page URL" className="text-xs" />
+          <Input name="loginEmail" placeholder="Email" className="text-xs" />
+          <Input name="loginPassword" type="password" placeholder="Password" className="text-xs" />
+          <p className="col-span-full text-[11px] text-muted-foreground">
+            Used once to sign in before crawling — never stored.
+          </p>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="maxPages">Max pages</Label>
+          <Input id="maxPages" name="maxPages" type="number" min={1} max={25} defaultValue={10} className="w-24" />
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch
+            id="interactive"
+            checked={interactive}
+            onCheckedChange={(v) => {
+              setInteractive(v);
+              if (!v) setAcknowledged(false);
+            }}
+          />
+          <Label htmlFor="interactive" className="font-normal">
+            Interactive mode (click buttons, fill forms)
+          </Label>
+        </div>
+      </div>
+
+      {interactive && (
+        <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />
+          <div className="flex flex-col gap-1.5">
+            <p>
+              Interactive mode clicks buttons and fills forms automatically. It skips anything
+              that looks destructive (delete/cancel/etc.), but only ever point this at a
+              non-production/staging URL.
+            </p>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={acknowledged}
+                onChange={(e) => setAcknowledged(e.target.checked)}
+              />
+              I understand and will only use a non-production URL.
+            </label>
+          </div>
+        </div>
+      )}
+
+      {error && error.includes(" ") && <p className="text-sm text-destructive">{error}</p>}
+
+      <Button type="submit" variant="brand" className="gap-1.5 self-start" disabled={isPending}>
+        <Bot className="size-4" />
+        {isPending ? "Starting…" : "Start Autonomous Inspection"}
+      </Button>
+    </form>
+  );
+}
+
+function CrawlProgressBanner({ session }: { session: SessionRow }) {
+  const [progress, setProgress] = React.useState<{
+    status: string;
+    pagesVisited: number;
+    maxPages: number | null;
+    issueCount: number;
+    errorMessage: string | null;
+  } | null>(null);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    async function poll() {
+      const result = await getInspectionProgress(session.id);
+      if (cancelled || !result) return;
+      setProgress(result);
+      if (result.status === "RUNNING" || result.status === "PENDING") {
+        timer = setTimeout(poll, 3000);
+      }
+    }
+    poll();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [session.id]);
+
+  if (!progress) return null;
+
+  if (progress.status === "COMPLETED") {
+    return (
+      <div className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-sm text-success">
+        <CheckCircle2 className="size-4" />
+        Crawl complete — visited {progress.pagesVisited} page(s), found {progress.issueCount} issue(s).
+      </div>
+    );
+  }
+
+  if (progress.status === "FAILED") {
+    return (
+      <div className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <XCircle className="size-4" />
+        Crawl failed{progress.errorMessage ? `: ${progress.errorMessage}` : "."}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm">
+      <Loader2 className="size-4 animate-spin text-primary" />
+      Crawling… {progress.pagesVisited}/{progress.maxPages ?? "?"} pages visited, {progress.issueCount} issue(s)
+      found so far.
+    </div>
   );
 }
 
@@ -516,11 +685,12 @@ export function InspectorClient({
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">AI QA Inspector</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Upload a screenshot while testing — AI detects likely defects and drafts them as
-            reviewable issues. Approve one and it becomes a real bug in Bug Center, unchanged.
+            Upload a screenshot manually, or point it at a URL and let it crawl autonomously —
+            either way, AI drafts reviewable issues. Approve one and it becomes a real bug in
+            Bug Center, unchanged.
           </p>
         </div>
-        <Badge variant="secondary">v1 · manual capture</Badge>
+        <Badge variant="secondary">v2 · manual + autonomous</Badge>
       </div>
 
       {/* Quality Score */}
@@ -549,6 +719,20 @@ export function InspectorClient({
         ))}
       </div>
 
+      {/* Autonomous Inspection */}
+      <Card>
+        <CardContent className="flex flex-col gap-4 p-5">
+          <div>
+            <h2 className="text-sm font-semibold">Autonomous Inspection</h2>
+            <p className="text-xs text-muted-foreground">
+              Give it a URL — it drives a real browser itself, crawls every reachable page, and
+              logs functional/UI/backend bugs it finds. Issues still land as drafts for review.
+            </p>
+          </div>
+          <AutonomousInspectionForm onStarted={handleSessionCreated} />
+        </CardContent>
+      </Card>
+
       {/* Sessions */}
       <Card>
         <CardContent className="flex flex-col gap-4 p-5">
@@ -568,7 +752,7 @@ export function InspectorClient({
                       : "border-border hover:bg-accent/50",
                   )}
                 >
-                  <ScanEye className="size-3.5" />
+                  {s.maxPages != null ? <Bot className="size-3.5" /> : <ScanEye className="size-3.5" />}
                   {s.title}
                   <Badge variant="secondary">{s._count.issues}</Badge>
                   {!s.endedAt && <span className="size-1.5 rounded-full bg-success" />}
@@ -581,6 +765,8 @@ export function InspectorClient({
 
       {selectedSession && (
         <>
+          {selectedSession.maxPages != null && <CrawlProgressBanner session={selectedSession} />}
+
           {/* Capture */}
           <Card>
             <CardContent className="flex flex-col gap-3 p-5">

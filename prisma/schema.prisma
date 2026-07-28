@@ -73,6 +73,7 @@ model User {
   templatesCreated Template[]    @relation("TemplateCreatedBy")
   bugsAssigned     Bug[]         @relation("BugAssignee")
   ticketsAssigned  Ticket[]      @relation("TicketAssignee")
+  invitesSent      Invite[]      @relation("InviteInvitedBy")
 }
 
 /// App-owned session-tracking table, separate from Auth.js's own `Session` model (which is only
@@ -117,6 +118,34 @@ model Organization {
   activityLogs      ActivityLog[]
   integrations      Integration[]
   lessons           Lesson[]
+  invites           Invite[]
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+/// Team invitations — a workspace owner/admin invites someone by email, who joins this specific
+/// org with a pre-set role, instead of registering their own new workspace.
+model Invite {
+  id              String       @id @default(cuid())
+  orgId           String
+  email           String
+  role            OrgRole      @default(MEMBER)
+  token           String       @unique
+  status          InviteStatus @default(PENDING)
+  invitedByUserId String
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  createdAt       DateTime     @default(now())
+
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invitedBy User         @relation("InviteInvitedBy", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, email])
 }
 
 model Membership {
@@ -198,16 +227,28 @@ enum InspectorIssueStatus {
   MERGED
 }
 
+enum CrawlStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
 model InspectionSession {
-  id         String    @id @default(cuid())
-  projectId  String
-  title      String
-  browser    String?
-  os         String?
-  resolution String?
-  url        String?
-  startedAt  DateTime  @default(now())
-  endedAt    DateTime?
+  id          String      @id @default(cuid())
+  projectId   String
+  title       String
+  browser     String?
+  os          String?
+  resolution  String?
+  url         String?
+  startedAt   DateTime    @default(now())
+  endedAt     DateTime?
+  status      CrawlStatus @default(PENDING)
+  pagesVisited Int        @default(0)
+  maxPages    Int?
+  interactive Boolean     @default(false)
+  errorMessage String?
 
   project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
   issues  InspectedIssue[]
@@ -237,6 +278,8 @@ model InspectedIssue {
   regressionRisk   String?
   suggestedFix     String?
   confidenceScore  Int?
+  /// What interactions (clicks/form fills) were performed on this page before this finding, if any.
+  actionsLog       Json?
 
   status          InspectorIssueStatus @default(DRAFT)
   occurrenceCount Int                  @default(1)
@@ -301,6 +344,7 @@ enum QAModule {
   LEARNING_HUB
   DAILY_ASSISTANT
   INSPECTOR
+  COPILOT
 }
 
 model ModuleAIAssignment {
@@ -571,6 +615,7 @@ enum BugPushTarget {
   JIRA
   AZURE
   ZOHO
+  GITHUB
   NONE
 }
 

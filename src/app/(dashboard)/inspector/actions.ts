@@ -2,18 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { QAModule, Priority, Severity, InspectorIssueStatus } from "@prisma/client";
+import { InspectorIssueStatus, CrawlStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentOrgId, getCurrentUserId } from "@/lib/auth/current-org";
 import { getCurrentProjectId } from "@/lib/auth/current-project";
-import { resolveModuleAI } from "@/lib/ai/ai-service";
-import { getEffectiveSystemPrompt } from "@/lib/ai/prompt-resolver";
-import { INSPECTOR_SYSTEM_PROMPT, buildInspectorPrompt } from "@/lib/ai/prompts/inspector";
-import { extractJson } from "@/lib/ai/json";
 import { notify } from "@/lib/notifications";
-
-const VALID_PRIORITIES = new Set(Object.values(Priority));
-const VALID_SEVERITIES = new Set(Object.values(Severity));
+import { CRAWL_LIMITS } from "@/lib/inspector/safety";
+import { runAutonomousCrawl } from "@/lib/inspector/crawler";
+import { analyzeAndPersistIssue, approveIssueForOrg, type ApproveEdits } from "@/lib/inspector/analysis";
 
 // ---------------------------------------------------------------------------
 // Sessions
@@ -86,39 +82,6 @@ export async function listIssues(sessionId: string) {
   });
 }
 
-interface AiIssue {
-  category: string;
-  title: string;
-  description: string;
-  expectedResult: string;
-  actualResult: string;
-  stepsToReproduce: string[];
-  severity: string;
-  priority: string;
-  rootCause: string;
-  developerNotes: string;
-  regressionRisk: string;
-  suggestedFix: string;
-  confidenceScore: number;
-}
-
-function normalizeTitle(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-/** Simple, explainable duplicate heuristic: same session + same category + similar title. Not semantic/embedding-based. */
-function isLikelyDuplicate(a: { category: string; title: string | null }, b: AiIssue): boolean {
-  if (a.category.toLowerCase() !== b.category.toLowerCase()) return false;
-  const normA = normalizeTitle(a.title ?? "");
-  const normB = normalizeTitle(b.title);
-  if (!normA || !normB) return false;
-  const wordsA = new Set(normA.split(" "));
-  const wordsB = new Set(normB.split(" "));
-  const overlap = [...wordsA].filter((w) => wordsB.has(w)).length;
-  const union = new Set([...wordsA, ...wordsB]).size;
-  return union > 0 && overlap / union >= 0.6;
-}
-
 const captureSchema = z.object({
   sessionId: z.string().min(1),
   screenshotDataUri: z.string().min(1, "A screenshot is required."),
@@ -148,151 +111,37 @@ export async function captureAndAnalyzeIssue(
   });
   if (!session) return "That inspection session no longer exists.";
 
-  let resolved;
-  try {
-    resolved = await resolveModuleAI({ orgId, projectId, module: QAModule.INSPECTOR });
-  } catch (err) {
-    return (err as Error).message;
-  }
-
-  if (!resolved.adapter.capabilities.vision) {
-    return `${resolved.adapter.id} doesn't support image input. Assign a vision-capable model to the Inspector module in Settings → AI Providers.`;
-  }
-
-  const systemPrompt = await getEffectiveSystemPrompt(orgId, QAModule.INSPECTOR, INSPECTOR_SYSTEM_PROMPT);
-
-  let result;
-  try {
-    result = await resolved.adapter.vision({
-      model: resolved.model,
-      temperature: resolved.temperature,
-      maxTokens: resolved.maxTokens,
-      messages: [
-        { role: "system", content: systemPrompt },
-        {
-          role: "user",
-          content: buildInspectorPrompt({
-            pageUrl: parsed.data.pageUrl,
-            consoleLogs: parsed.data.consoleLogs,
-            networkLogs: parsed.data.networkLogs,
-          }),
-          images: [parsed.data.screenshotDataUri],
-        },
-      ],
-    });
-  } catch (err) {
-    return `AI request failed: ${(err as Error).message}`;
-  }
-
-  const parsedResult = extractJson<{ issues: AiIssue[] }>(result.content);
-  if (!parsedResult) {
-    return "The AI didn't return a parseable result. Try again, or try a different model.";
-  }
-
-  if (parsedResult.issues.length === 0) {
-    revalidatePath("/inspector");
-    return "OK:0:0";
-  }
-
-  const existingDrafts = await prisma.inspectedIssue.findMany({
-    where: { sessionId: session.id, status: InspectorIssueStatus.DRAFT },
-    select: { id: true, category: true, title: true, occurrenceCount: true },
+  const result = await analyzeAndPersistIssue({
+    orgId,
+    projectId,
+    sessionId: session.id,
+    screenshotDataUri: parsed.data.screenshotDataUri,
+    pageUrl: parsed.data.pageUrl,
+    consoleLogs: parsed.data.consoleLogs,
+    networkLogs: parsed.data.networkLogs,
   });
 
-  let createdCount = 0;
-  let duplicateCount = 0;
+  if ("error" in result) return result.error;
 
-  for (const issue of parsedResult.issues) {
-    const duplicate = existingDrafts.find((d) => isLikelyDuplicate(d, issue));
-    if (duplicate) {
-      await prisma.inspectedIssue.update({
-        where: { id: duplicate.id },
-        data: { occurrenceCount: duplicate.occurrenceCount + 1, detectedAt: new Date() },
-      });
-      duplicateCount++;
-      continue;
-    }
-
-    await prisma.inspectedIssue.create({
-      data: {
-        sessionId: session.id,
-        category: issue.category,
-        screenshotUrl: parsed.data.screenshotDataUri,
-        consoleLogs: parsed.data.consoleLogs ?? null,
-        networkLogs: parsed.data.networkLogs ?? null,
-        pageUrl: parsed.data.pageUrl ?? null,
-        title: issue.title,
-        description: issue.description,
-        expectedResult: issue.expectedResult,
-        actualResult: issue.actualResult,
-        stepsToReproduce: issue.stepsToReproduce ?? [],
-        severity: VALID_SEVERITIES.has(issue.severity as Severity) ? (issue.severity as Severity) : Severity.MINOR,
-        priority: VALID_PRIORITIES.has(issue.priority as Priority) ? (issue.priority as Priority) : Priority.MEDIUM,
-        rootCause: issue.rootCause,
-        developerNotes: issue.developerNotes,
-        regressionRisk: issue.regressionRisk,
-        suggestedFix: issue.suggestedFix,
-        confidenceScore: Math.max(0, Math.min(100, Math.round(issue.confidenceScore ?? 50))),
-      },
-    });
-    createdCount++;
-  }
-
-  if (createdCount > 0) {
+  if (result.created.length > 0) {
     await notify(
       await getCurrentUserId(),
       "inspector_issues_detected",
-      `AI Inspector found ${createdCount} new issue(s) in "${session.title}"`,
+      `AI Inspector found ${result.created.length} new issue(s) in "${session.title}"`,
       "/inspector",
     );
   }
 
   revalidatePath("/inspector");
-  return `OK:${createdCount}:${duplicateCount}`;
+  return `OK:${result.created.length}:${result.duplicateCount}`;
 }
 
-export async function approveIssue(
-  issueId: string,
-  edits?: { title?: string; description?: string; severity?: string; priority?: string },
-) {
+export async function approveIssue(issueId: string, edits?: ApproveEdits) {
   const orgId = await getCurrentOrgId();
   const projectId = await getCurrentProjectId(orgId);
+  const userId = await getCurrentUserId();
 
-  const issue = await prisma.inspectedIssue.findFirst({
-    where: { id: issueId, session: { projectId } },
-  });
-  if (!issue) return;
-
-  const title = edits?.title ?? issue.title ?? "Untitled issue";
-  const description = edits?.description ?? issue.description ?? "";
-  const severity = VALID_SEVERITIES.has(edits?.severity as Severity)
-    ? (edits!.severity as Severity)
-    : (issue.severity ?? Severity.MINOR);
-  const priority = VALID_PRIORITIES.has(edits?.priority as Priority)
-    ? (edits!.priority as Priority)
-    : (issue.priority ?? Priority.MEDIUM);
-
-  const bug = await prisma.bug.create({
-    data: {
-      projectId,
-      title,
-      description,
-      stepsToReproduce: issue.stepsToReproduce ?? [],
-      expectedResult: issue.expectedResult,
-      actualResult: issue.actualResult,
-      severity,
-      priority,
-      rootCause: issue.rootCause,
-      screenshotUrls: issue.screenshotUrl ? [issue.screenshotUrl] : [],
-    },
-  });
-
-  await prisma.inspectedIssue.update({
-    where: { id: issue.id },
-    data: { status: InspectorIssueStatus.APPROVED, linkedBugId: bug.id },
-  });
-
-  await notify(await getCurrentUserId(), "inspector_issue_approved", `Approved "${title}" into Bug Center`, "/bugs");
+  await approveIssueForOrg(issueId, orgId, projectId, userId, edits);
 
   revalidatePath("/inspector");
   revalidatePath("/bugs");
@@ -338,6 +187,87 @@ export async function mergeIssues(sourceId: string, targetId: string) {
   ]);
 
   revalidatePath("/inspector");
+}
+
+// ---------------------------------------------------------------------------
+// Autonomous crawl
+// ---------------------------------------------------------------------------
+
+const startCrawlSchema = z.object({
+  targetUrl: z.string().url("Enter a valid URL, including http(s)://"),
+  loginUrl: z.string().url().optional().or(z.literal("")),
+  loginEmail: z.string().optional(),
+  loginPassword: z.string().optional(),
+  maxPages: z.coerce.number().int().min(1).max(CRAWL_LIMITS.hardMaxPages).default(CRAWL_LIMITS.defaultMaxPages),
+  interactive: z.boolean().default(false),
+});
+
+export async function startAutonomousInspection(_prevState: string | undefined, formData: FormData) {
+  const interactive = formData.get("interactive") === "true";
+  const acknowledged = formData.get("acknowledged") === "true";
+  if (interactive && !acknowledged) {
+    return "Please check the acknowledgment box to enable interactive mode.";
+  }
+
+  const parsed = startCrawlSchema.safeParse({
+    targetUrl: formData.get("targetUrl"),
+    loginUrl: formData.get("loginUrl") || "",
+    loginEmail: formData.get("loginEmail") || undefined,
+    loginPassword: formData.get("loginPassword") || undefined,
+    maxPages: formData.get("maxPages") || undefined,
+    interactive,
+  });
+  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Invalid input.";
+
+  // Captured now, while we still have request context — the crawl itself runs detached and
+  // has no access to cookies/auth() once this action returns.
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+  const userId = await getCurrentUserId();
+
+  const session = await prisma.inspectionSession.create({
+    data: {
+      projectId,
+      title: `Autonomous crawl — ${new URL(parsed.data.targetUrl).hostname}`,
+      url: parsed.data.targetUrl,
+      status: CrawlStatus.RUNNING,
+      maxPages: parsed.data.maxPages,
+      interactive: parsed.data.interactive,
+    },
+  });
+
+  // Fire-and-forget: intentionally not awaited so this action returns immediately. The crawl
+  // updates its own progress on the session row, polled by getInspectionProgress().
+  void runAutonomousCrawl({
+    sessionId: session.id,
+    orgId,
+    projectId,
+    userId,
+    targetUrl: parsed.data.targetUrl,
+    loginUrl: parsed.data.loginUrl || undefined,
+    loginEmail: parsed.data.loginEmail,
+    loginPassword: parsed.data.loginPassword,
+    interactive: parsed.data.interactive,
+    maxPages: parsed.data.maxPages,
+  }).catch(async (err: unknown) => {
+    await prisma.inspectionSession.update({
+      where: { id: session.id },
+      data: { status: CrawlStatus.FAILED, errorMessage: (err as Error).message, endedAt: new Date() },
+    });
+  });
+
+  revalidatePath("/inspector");
+  return session.id;
+}
+
+export async function getInspectionProgress(sessionId: string) {
+  const session = await prisma.inspectionSession.findUnique({
+    where: { id: sessionId },
+    select: { status: true, pagesVisited: true, maxPages: true, errorMessage: true },
+  });
+  if (!session) return null;
+  const issueCount = await prisma.inspectedIssue.count({ where: { sessionId } });
+  return { ...session, issueCount };
 }
 
 // ---------------------------------------------------------------------------

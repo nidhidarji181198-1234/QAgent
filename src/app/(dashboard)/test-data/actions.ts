@@ -24,25 +24,21 @@ export async function listTestDataSets() {
   return prisma.testDataSet.findMany({ where: { projectId }, orderBy: { createdAt: "desc" } });
 }
 
-export async function generateTestData(_prevState: string | undefined, formData: FormData) {
-  const parsed = generateSchema.safeParse({
-    name: formData.get("name"),
-    description: formData.get("description"),
-    format: formData.get("format"),
-  });
-  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Invalid input.";
-
-  const orgId = await getCurrentOrgId();
-  const projectId = await getCurrentProjectId(orgId);
-
+export async function generateAndSaveTestData(params: {
+  orgId: string;
+  projectId: string;
+  name: string;
+  description: string;
+  format: "JSON" | "CSV" | "SQL";
+}): Promise<string> {
   let resolved;
   try {
-    resolved = await resolveModuleAI({ orgId, projectId, module: QAModule.TEST_DATA });
+    resolved = await resolveModuleAI({ orgId: params.orgId, projectId: params.projectId, module: QAModule.TEST_DATA });
   } catch (err) {
     return (err as Error).message;
   }
 
-  const systemPrompt = await getEffectiveSystemPrompt(orgId, QAModule.TEST_DATA, TEST_DATA_SYSTEM_PROMPT);
+  const systemPrompt = await getEffectiveSystemPrompt(params.orgId, QAModule.TEST_DATA, TEST_DATA_SYSTEM_PROMPT);
 
   let result;
   try {
@@ -52,7 +48,7 @@ export async function generateTestData(_prevState: string | undefined, formData:
       maxTokens: resolved.maxTokens,
       messages: [
         { role: "system", content: systemPrompt },
-        { role: "user", content: buildTestDataPrompt(parsed.data.description) },
+        { role: "user", content: buildTestDataPrompt(params.description) },
       ],
     });
   } catch (err) {
@@ -70,19 +66,33 @@ export async function generateTestData(_prevState: string | undefined, formData:
 
   await prisma.testDataSet.create({
     data: {
-      projectId,
-      name: parsed.data.name,
-      format: parsed.data.format,
+      projectId: params.projectId,
+      name: params.name,
+      format: params.format,
       schema: generated.columns as Prisma.InputJsonValue,
       data: generated.rows as unknown as Prisma.InputJsonValue,
       rowCount: generated.rows.length,
     },
   });
 
-  await notify(await getCurrentUserId(), "test_data_generated", `Generated dataset "${parsed.data.name}"`, "/test-data");
+  await notify(await getCurrentUserId(), "test_data_generated", `Generated dataset "${params.name}"`, "/test-data");
 
   revalidatePath("/test-data");
   return "OK";
+}
+
+export async function generateTestData(_prevState: string | undefined, formData: FormData) {
+  const parsed = generateSchema.safeParse({
+    name: formData.get("name"),
+    description: formData.get("description"),
+    format: formData.get("format"),
+  });
+  if (!parsed.success) return parsed.error.issues[0]?.message ?? "Invalid input.";
+
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+
+  return generateAndSaveTestData({ orgId, projectId, ...parsed.data });
 }
 
 export async function deleteTestDataSet(id: string) {

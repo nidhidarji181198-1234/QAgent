@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
-import { draftBug, deleteBug, pushBugToJira } from "./actions";
+import { draftBug, deleteBug, pushBugToJira, pushBugToGithub, pushBugToAzureDevOps, pushBugToZoho } from "./actions";
 
 interface BugRow {
   id: string;
@@ -30,6 +30,18 @@ interface BugRow {
 
 function asStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+// Fixed locale + options so server-rendered HTML matches client hydration regardless of the
+// server process's or browser's default locale (avoids a hydration mismatch).
+function formatDateTime(date: Date | string) {
+  return new Date(date).toLocaleString("en-US", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 const SEVERITY_VARIANT: Record<string, "destructive" | "warning" | "secondary" | "success"> = {
@@ -91,9 +103,15 @@ function BugDetail({ bug }: { bug: BugRow }) {
 export function BugsClient({
   initialBugs,
   jiraConnected,
+  githubConnected,
+  azureConnected,
+  zohoConnected,
 }: {
   initialBugs: BugRow[];
   jiraConnected: boolean;
+  githubConnected: boolean;
+  azureConnected: boolean;
+  zohoConnected: boolean;
 }) {
   const [error, formAction, isPending] = useActionState(draftBug, undefined);
   const [isDeleting, startTransition] = useTransition();
@@ -130,6 +148,30 @@ export function BugsClient({
     } else {
       toast.error(result.error);
     }
+  }
+
+  async function handlePushToGithub(bug: BugRow) {
+    setPushingId(bug.id);
+    const result = await pushBugToGithub(bug.id);
+    setPushingId(null);
+    if (result.ok) toast.success(`Pushed to GitHub as #${result.number}.`);
+    else toast.error(result.error);
+  }
+
+  async function handlePushToAzure(bug: BugRow) {
+    setPushingId(bug.id);
+    const result = await pushBugToAzureDevOps(bug.id);
+    setPushingId(null);
+    if (result.ok) toast.success(`Pushed to Azure DevOps as ${result.workItemTypeUsed} #${result.id}.`);
+    else toast.error(result.error);
+  }
+
+  async function handlePushToZoho(bug: BugRow) {
+    setPushingId(bug.id);
+    const result = await pushBugToZoho(bug.id);
+    setPushingId(null);
+    if (result.ok) toast.success(`Pushed to Zoho as bug ${result.id}.`);
+    else toast.error(result.error);
   }
 
   return (
@@ -193,37 +235,56 @@ export function BugsClient({
                     <div>
                       <p className="text-sm font-medium">{bug.title}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(bug.createdAt).toLocaleString()}
+                        {formatDateTime(bug.createdAt)}
                       </p>
                     </div>
                   </CollapsibleTrigger>
                   <Badge variant={SEVERITY_VARIANT[bug.severity] ?? "secondary"}>{bug.severity}</Badge>
                   <Badge variant="outline">{bug.priority}</Badge>
-                  {bug.pushedTo === "JIRA" && bug.externalId ? (
+                  {bug.pushedTo !== "NONE" && bug.externalId ? (
                     <Badge variant="success" className="gap-1">
                       <ExternalLink className="size-3" />
-                      {bug.externalId}
+                      {bug.pushedTo === "JIRA" ? "Jira" : bug.pushedTo === "GITHUB" ? "GitHub" : bug.pushedTo === "AZURE" ? "Azure" : "Zoho"}: {bug.externalId}
                     </Badge>
-                  ) : jiraConnected ? (
-                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                      <Input
-                        value={relatedTicketByBug[bug.id] ?? ""}
-                        onChange={(e) =>
-                          setRelatedTicketByBug((prev) => ({ ...prev, [bug.id]: e.target.value }))
-                        }
-                        placeholder="Related ticket (optional)"
-                        className="h-8 w-40 text-xs"
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={pushingId === bug.id}
-                        onClick={() => handlePushToJira(bug)}
-                      >
-                        {pushingId === bug.id ? "Pushing…" : "Push to Jira"}
-                      </Button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      {jiraConnected && (
+                        <>
+                          <Input
+                            value={relatedTicketByBug[bug.id] ?? ""}
+                            onChange={(e) =>
+                              setRelatedTicketByBug((prev) => ({ ...prev, [bug.id]: e.target.value }))
+                            }
+                            placeholder="Related ticket (optional)"
+                            className="h-8 w-40 text-xs"
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pushingId === bug.id}
+                            onClick={() => handlePushToJira(bug)}
+                          >
+                            {pushingId === bug.id ? "Pushing…" : "Push to Jira"}
+                          </Button>
+                        </>
+                      )}
+                      {githubConnected && (
+                        <Button size="sm" variant="outline" disabled={pushingId === bug.id} onClick={() => handlePushToGithub(bug)}>
+                          {pushingId === bug.id ? "Pushing…" : "Push to GitHub"}
+                        </Button>
+                      )}
+                      {azureConnected && (
+                        <Button size="sm" variant="outline" disabled={pushingId === bug.id} onClick={() => handlePushToAzure(bug)}>
+                          {pushingId === bug.id ? "Pushing…" : "Push to Azure"}
+                        </Button>
+                      )}
+                      {zohoConnected && (
+                        <Button size="sm" variant="outline" disabled={pushingId === bug.id} onClick={() => handlePushToZoho(bug)}>
+                          {pushingId === bug.id ? "Pushing…" : "Push to Zoho"}
+                        </Button>
+                      )}
                     </div>
-                  ) : null}
+                  )}
                   <Button
                     variant="ghost"
                     size="icon"
