@@ -9,8 +9,9 @@ export function ProofSection() {
           Every module, <span className="marketing-gradient-text-on-light">one AI-native workflow</span>
         </h2>
         <p className="mt-3 text-[var(--marketing-proof-muted)]">
-          From the first requirement to the final release note — QAgent keeps your whole quality
-          process connected, powered by the AI provider you already trust.
+          From the first requirement to the final release note — every module below is real,
+          working, and connected. This is the exact workflow you get on sign-up, powered by the
+          AI provider you already trust.
         </p>
       </ScrollReveal>
 
