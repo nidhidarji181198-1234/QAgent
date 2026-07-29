@@ -26,6 +26,27 @@ export class GeminiAdapter implements AIProviderAdapter {
     private readonly baseUrl = "https://generativelanguage.googleapis.com/v1beta",
   ) {}
 
+  /**
+   * A bare HTTP status code doesn't tell a user whether their key is wrong, they're
+   * rate-limited, or Google's API is down. Error responses are shaped
+   * `{ error: { code, message, status } }` — surface that message when present.
+   */
+  private async extractErrorMessage(res: Response): Promise<string> {
+    try {
+      const body = await res.clone().json();
+      if (typeof body?.error?.message === "string" && body.error.message) return body.error.message;
+    } catch {
+      // not JSON — fall through to plain text
+    }
+    try {
+      const text = (await res.text()).trim();
+      if (text) return text.slice(0, 500);
+    } catch {
+      // body already consumed/unreadable — fall back to status only
+    }
+    return `HTTP ${res.status}`;
+  }
+
   private toContents(messages: ChatMessage[]) {
     const system = messages.find((m) => m.role === "system")?.content;
     const contents = messages
@@ -57,7 +78,7 @@ export class GeminiAdapter implements AIProviderAdapter {
 
   async listModels(): Promise<ModelInfo[]> {
     const res = await fetch(`${this.baseUrl}/models?key=${this.apiKey}`);
-    if (!res.ok) throw new Error(`gemini: failed to list models (${res.status})`);
+    if (!res.ok) throw new Error(`gemini: failed to list models — ${await this.extractErrorMessage(res)}`);
     const json = await res.json();
     return (json.models ?? []).map((m: { name: string; displayName?: string }) => ({
       id: m.name.replace("models/", ""),
@@ -83,7 +104,7 @@ export class GeminiAdapter implements AIProviderAdapter {
         }),
       },
     );
-    if (!res.ok) throw new Error(`gemini: chat request failed (${res.status})`);
+    if (!res.ok) throw new Error(`gemini: chat request failed — ${await this.extractErrorMessage(res)}`);
     const json = await res.json();
     return {
       content: json.candidates?.[0]?.content?.parts?.[0]?.text ?? "",
@@ -122,7 +143,7 @@ export class GeminiAdapter implements AIProviderAdapter {
       },
     );
     if (!res.ok || !res.body) {
-      throw new Error(`gemini: stream request failed (${res.status})`);
+      throw new Error(`gemini: stream request failed — ${await this.extractErrorMessage(res)}`);
     }
 
     const reader = res.body.getReader();
@@ -164,7 +185,7 @@ export class GeminiAdapter implements AIProviderAdapter {
           body: JSON.stringify({ content: { parts: [{ text }] } }),
         },
       );
-      if (!res.ok) throw new Error(`gemini: embeddings request failed (${res.status})`);
+      if (!res.ok) throw new Error(`gemini: embeddings request failed — ${await this.extractErrorMessage(res)}`);
       const json = await res.json();
       embeddings.push(json.embedding?.values ?? []);
     }

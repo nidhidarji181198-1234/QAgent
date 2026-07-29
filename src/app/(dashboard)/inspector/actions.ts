@@ -76,8 +76,10 @@ export async function deleteSession(id: string) {
 // ---------------------------------------------------------------------------
 
 export async function listIssues(sessionId: string) {
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
   return prisma.inspectedIssue.findMany({
-    where: { sessionId },
+    where: { sessionId, session: { projectId } },
     orderBy: { detectedAt: "desc" },
   });
 }
@@ -261,8 +263,10 @@ export async function startAutonomousInspection(_prevState: string | undefined, 
 }
 
 export async function getInspectionProgress(sessionId: string) {
-  const session = await prisma.inspectionSession.findUnique({
-    where: { id: sessionId },
+  const orgId = await getCurrentOrgId();
+  const projectId = await getCurrentProjectId(orgId);
+  const session = await prisma.inspectionSession.findFirst({
+    where: { id: sessionId, projectId },
     select: { status: true, pagesVisited: true, maxPages: true, errorMessage: true },
   });
   if (!session) return null;

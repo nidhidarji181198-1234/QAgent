@@ -33,6 +33,7 @@ export async function resolveModuleAI(params: {
   const assignment = await prisma.moduleAIAssignment.findFirst({
     where: {
       module: params.module,
+      providerConfig: { orgId: params.orgId },
       OR: [{ projectId: params.projectId ?? undefined }, { projectId: null }],
     },
     orderBy: { projectId: "desc" }, // prefer project-level override over org default

@@ -88,7 +88,11 @@ export async function disconnectIntegration(type: IntegrationType) {
   revalidatePath("/settings/integrations");
 }
 
-export async function getJiraCredentials(orgId: string) {
+// Every credential getter below resolves its own org from the session rather than accepting
+// one as a parameter — these decrypt and return a live integration secret, so they must never
+// be reachable with a client-influenced org id, even indirectly through a future caller.
+export async function getJiraCredentials() {
+  const orgId = await getCurrentOrgId();
   const integration = await prisma.integration.findUnique({
     where: { orgId_type: { orgId, type: IntegrationType.JIRA } },
   });
@@ -149,7 +153,8 @@ export async function connectGithub(_prevState: string | undefined, formData: Fo
   return "OK";
 }
 
-export async function getGithubCredentials(orgId: string) {
+export async function getGithubCredentials() {
+  const orgId = await getCurrentOrgId();
   const integration = await prisma.integration.findUnique({
     where: { orgId_type: { orgId, type: IntegrationType.GITHUB } },
   });
@@ -210,7 +215,8 @@ export async function connectAzureDevOps(_prevState: string | undefined, formDat
   return "OK";
 }
 
-export async function getAzureDevOpsCredentials(orgId: string) {
+export async function getAzureDevOpsCredentials() {
+  const orgId = await getCurrentOrgId();
   const integration = await prisma.integration.findUnique({
     where: { orgId_type: { orgId, type: IntegrationType.AZURE } },
   });
@@ -293,7 +299,8 @@ export async function connectZoho(_prevState: string | undefined, formData: Form
   return "OK";
 }
 
-export async function getZohoCredentials(orgId: string) {
+export async function getZohoCredentials() {
+  const orgId = await getCurrentOrgId();
   const integration = await prisma.integration.findUnique({
     where: { orgId_type: { orgId, type: IntegrationType.ZOHO } },
   });

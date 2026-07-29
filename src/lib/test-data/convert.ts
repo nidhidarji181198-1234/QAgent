@@ -9,14 +9,21 @@ function sqlLiteral(value: unknown): string {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
+function csvCell(str: string): string {
+  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
 export function toCsv(columns: Column[], rows: Record<string, unknown>[]): string {
-  const header = columns.map((c) => c.name).join(",");
+  // Escape header cells too — an AI-generated column name containing a comma or quote would
+  // otherwise give the header row a different field count than the (correctly-escaped) data
+  // rows, producing a structurally misaligned CSV.
+  const header = columns.map((c) => csvCell(c.name)).join(",");
   const lines = rows.map((row) =>
     columns
       .map((c) => {
         const value = row[c.name];
         const str = value === null || value === undefined ? "" : String(value);
-        return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+        return csvCell(str);
       })
       .join(","),
   );

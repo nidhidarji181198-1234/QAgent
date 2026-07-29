@@ -76,7 +76,7 @@ export async function generateAndSaveApiTestCases(params: {
   await prisma.testCase.createMany({
     data: parsedResult.testCases.map((tc) => ({
       projectId: params.projectId,
-      title: tc.title,
+      title: tc.title || "Untitled API test case",
       format: TestCaseFormat.MANUAL,
       tags: Array.from(new Set([...(Array.isArray(tc.tags) ? tc.tags : []), "api"])),
       steps: Array.isArray(tc.steps) ? tc.steps : [],

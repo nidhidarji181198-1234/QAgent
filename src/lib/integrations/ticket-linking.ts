@@ -15,7 +15,7 @@ export async function findOrCreateJiraTicketRecord(params: {
   projectId: string;
   ticketKey: string;
 }): Promise<{ id: string; externalId: string; title: string; issue: JiraIssueDetails }> {
-  const creds = await getJiraCredentials(params.orgId);
+  const creds = await getJiraCredentials();
   if (!creds) throw new Error("Connect Jira in Settings → Integrations first.");
 
   const issue = await fetchJiraIssue(creds, params.ticketKey);

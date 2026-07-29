@@ -37,13 +37,41 @@ interface TicketRow {
   automationCandidates: unknown;
 }
 
-function asAnalysis(value: unknown): TicketAnalysis | null {
-  if (!value || typeof value !== "object") return null;
-  return value as TicketAnalysis;
-}
-
 function asStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function asAnalysis(value: unknown): TicketAnalysis | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  return {
+    functionalExplanation: asText(raw.functionalExplanation),
+    backendImpact: asText(raw.backendImpact),
+    frontendImpact: asText(raw.frontendImpact),
+    apiImpact: asText(raw.apiImpact),
+    dbImpact: asText(raw.dbImpact),
+    smokeTests: asStringArray(raw.smokeTests),
+    sanityTests: asStringArray(raw.sanityTests),
+    regressionTests: asStringArray(raw.regressionTests),
+    exploratoryTests: asStringArray(raw.exploratoryTests),
+    testStrategy: asText(raw.testStrategy),
+  };
+}
+
+// Fixed locale + options so server-rendered HTML matches client hydration regardless of the
+// server process's or browser's default locale (avoids a hydration mismatch).
+function formatDateTime(date: Date | string) {
+  return new Date(date).toLocaleString("en-US", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function BulletSection({ title, items }: { title: string; items: string[] }) {
@@ -246,7 +274,7 @@ export function TicketsClient({
                     <div>
                       <p className="text-sm font-medium">{ticket.title}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(ticket.createdAt).toLocaleString()}
+                        {formatDateTime(ticket.createdAt)}
                       </p>
                     </div>
                   </CollapsibleTrigger>

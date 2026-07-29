@@ -86,7 +86,7 @@ export async function generateAndSaveTestCases(params: {
     data: parsedResult.testCases.map((tc) => ({
       projectId: params.projectId,
       ticketId: params.ticketId,
-      title: tc.title,
+      title: tc.title || "Untitled test case",
       format: tc.format === "BDD" ? TestCaseFormat.BDD : TestCaseFormat.MANUAL,
       tags: Array.isArray(tc.tags) ? tc.tags : [],
       steps: Array.isArray(tc.steps) ? tc.steps : [],
@@ -179,7 +179,7 @@ export async function pushTestCasesToJira(
   const orgId = await getCurrentOrgId();
   const projectId = await getCurrentProjectId(orgId);
 
-  const creds = await getJiraCredentials(orgId);
+  const creds = await getJiraCredentials();
   if (!creds) return { ok: false, error: "Connect Jira in Settings → Integrations first." };
 
   const testCases = await prisma.testCase.findMany({
@@ -210,7 +210,7 @@ export async function pushTestCasesToJira(
   }
 
   await prisma.testCase.updateMany({
-    where: { id: { in: testCaseIds } },
+    where: { id: { in: testCaseIds }, projectId },
     data: { jiraTicketKey: ticketKey, jiraPushedAt: new Date() },
   });
 

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 
 /**
@@ -17,14 +18,26 @@ export async function getCurrentProjectId(orgId: string): Promise<string> {
 
   if (project) return project.id;
 
-  const created = await prisma.project.create({
-    data: {
-      orgId,
-      key: "QA",
-      name: "Sample QA Project",
-      description: "Default starter project.",
-    },
-  });
-
-  return created.id;
+  try {
+    const created = await prisma.project.create({
+      data: {
+        orgId,
+        key: "QA",
+        name: "Sample QA Project",
+        description: "Default starter project.",
+      },
+    });
+    return created.id;
+  } catch (err) {
+    // Two requests racing to provision the first project for a brand-new org both pass the
+    // findFirst check above before either has committed a create — the `[orgId, key]` unique
+    // constraint lets exactly one insert win. The loser lands here: re-fetch instead of
+    // treating this as a real error, so it silently converges on the winner's row rather than
+    // crashing or (if the constraint didn't exist) creating an orphaned duplicate.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      const winner = await prisma.project.findFirst({ where: { orgId }, orderBy: { createdAt: "asc" } });
+      if (winner) return winner.id;
+    }
+    throw err;
+  }
 }

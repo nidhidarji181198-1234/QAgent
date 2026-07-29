@@ -14,6 +14,18 @@ interface NotificationRow {
   createdAt: Date;
 }
 
+// Fixed locale + options so server-rendered HTML matches client hydration regardless of the
+// server process's or browser's default locale (avoids a hydration mismatch).
+function formatDateTime(date: Date | string) {
+  return new Date(date).toLocaleString("en-US", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function NotificationsClient({ initialNotifications }: { initialNotifications: NotificationRow[] }) {
   const [notifications, setNotifications] = React.useState(initialNotifications);
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -68,7 +80,7 @@ export function NotificationsClient({ initialNotifications }: { initialNotificat
                   {n.message}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {new Date(n.createdAt).toLocaleString()}
+                  {formatDateTime(n.createdAt)}
                 </span>
               </CardContent>
             </Card>

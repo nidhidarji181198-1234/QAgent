@@ -148,7 +148,7 @@ export async function pushBugToJira(
   const bug = await prisma.bug.findFirst({ where: { id: bugId, projectId } });
   if (!bug) return { ok: false, error: "That bug no longer exists." };
 
-  const creds = await getJiraCredentials(orgId);
+  const creds = await getJiraCredentials();
   if (!creds) return { ok: false, error: "Connect Jira in Settings → Integrations first." };
 
   const trimmedTicketKey = relatedTicketKey?.trim();
@@ -216,7 +216,7 @@ export async function pushBugToGithub(
   const bug = await prisma.bug.findFirst({ where: { id: bugId, projectId } });
   if (!bug) return { ok: false, error: "That bug no longer exists." };
 
-  const creds = await getGithubCredentials(orgId);
+  const creds = await getGithubCredentials();
   if (!creds) return { ok: false, error: "Connect GitHub in Settings → Integrations first." };
 
   try {
@@ -252,7 +252,7 @@ export async function pushBugToAzureDevOps(
   const bug = await prisma.bug.findFirst({ where: { id: bugId, projectId } });
   if (!bug) return { ok: false, error: "That bug no longer exists." };
 
-  const creds = await getAzureDevOpsCredentials(orgId);
+  const creds = await getAzureDevOpsCredentials();
   if (!creds) return { ok: false, error: "Connect Azure DevOps in Settings → Integrations first." };
 
   try {
@@ -285,7 +285,7 @@ export async function pushBugToZoho(
   const bug = await prisma.bug.findFirst({ where: { id: bugId, projectId } });
   if (!bug) return { ok: false, error: "That bug no longer exists." };
 
-  const creds = await getZohoCredentials(orgId);
+  const creds = await getZohoCredentials();
   if (!creds) return { ok: false, error: "Connect Zoho in Settings → Integrations first." };
 
   try {

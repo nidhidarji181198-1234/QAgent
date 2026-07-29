@@ -29,6 +29,12 @@ import {
   generateDailySuggestions,
 } from "@/app/(dashboard)/dashboard/actions";
 
+// Fixed locale + options so server-rendered HTML matches client hydration regardless of the
+// server process's or browser's default locale (avoids a hydration mismatch).
+function formatDate(date: Date | string) {
+  return new Date(date).toLocaleDateString("en-US", { year: "numeric", month: "2-digit", day: "2-digit" });
+}
+
 interface TicketRef {
   id: string;
   title: string;
@@ -260,7 +266,7 @@ export function TodayQAAssistant({ data }: { data: TodayAssistantData }) {
                 <span className="truncate">{d.title}</span>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="text-muted-foreground">
-                    {new Date(d.dueDate).toLocaleDateString()}
+                    {formatDate(d.dueDate)}
                   </span>
                   <button
                     onClick={() => handleDeleteDeadline(d.id)}

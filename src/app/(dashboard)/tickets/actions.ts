@@ -19,6 +19,10 @@ const analyzeSchema = z.object({
   description: z.string().min(10, "Add a bit more ticket detail to analyze."),
 });
 
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
 export async function listTickets() {
   const orgId = await getCurrentOrgId();
   const projectId = await getCurrentProjectId(orgId);
@@ -88,13 +92,13 @@ async function analyzeAndSaveTicket(params: {
         frontendImpact: analysis.frontendImpact ?? "",
         apiImpact: analysis.apiImpact ?? "",
         dbImpact: analysis.dbImpact ?? "",
-        smokeTests: analysis.smokeTests ?? [],
-        sanityTests: analysis.sanityTests ?? [],
-        regressionTests: analysis.regressionTests ?? [],
-        exploratoryTests: analysis.exploratoryTests ?? [],
+        smokeTests: asStringArray(analysis.smokeTests),
+        sanityTests: asStringArray(analysis.sanityTests),
+        regressionTests: asStringArray(analysis.regressionTests),
+        exploratoryTests: asStringArray(analysis.exploratoryTests),
         testStrategy: analysis.testStrategy ?? "",
       },
-      automationCandidates: analysis.automationCandidates ?? [],
+      automationCandidates: asStringArray(analysis.automationCandidates),
     },
   });
 
@@ -136,7 +140,7 @@ export async function fetchAndAnalyzeJiraTicket(_prevState: string | undefined, 
   const orgId = await getCurrentOrgId();
   const projectId = await getCurrentProjectId(orgId);
 
-  const creds = await getJiraCredentials(orgId);
+  const creds = await getJiraCredentials();
   if (!creds) return "Connect Jira in Settings → Integrations first.";
 
   let issue;

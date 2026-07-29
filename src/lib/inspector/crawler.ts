@@ -42,7 +42,11 @@ async function attemptLogin(page: Page, loginUrl: string, email: string, passwor
   }
 }
 
-async function performSafeInteractions(page: Page, remainingBudget: number): Promise<{ actions: string[]; used: number }> {
+async function performSafeInteractions(
+  page: Page,
+  remainingBudget: number,
+  originUrl: string,
+): Promise<{ actions: string[]; used: number }> {
   const actions: string[] = [];
   let used = 0;
   if (remainingBudget <= 0) return { actions, used };
@@ -74,6 +78,16 @@ async function performSafeInteractions(page: Page, remainingBudget: number): Pro
     }
     if (isDestructiveLabel(label)) continue;
     if (!label.trim()) continue;
+
+    try {
+      // Anchor tags styled as buttons can still navigate off-origin (checkout handoffs, OAuth
+      // "Sign in with ..." links, etc.) — the crawl's same-origin boundary must hold for clicks,
+      // not just for which links get queued for future crawling.
+      const href = await el.getAttribute("href");
+      if (href && !isSameOrigin(new URL(href, originUrl).toString(), originUrl)) continue;
+    } catch {
+      continue;
+    }
 
     try {
       const visible = await el.isVisible();
@@ -139,7 +153,7 @@ export async function runAutonomousCrawl(params: CrawlParams): Promise<void> {
       let actionsLog: string[] = [];
       if (params.interactive && totalInteractions < CRAWL_LIMITS.maxInteractionsPerSession) {
         const remaining = CRAWL_LIMITS.maxInteractionsPerSession - totalInteractions;
-        const { actions, used } = await performSafeInteractions(page, remaining);
+        const { actions, used } = await performSafeInteractions(page, remaining, params.targetUrl);
         actionsLog = actions;
         totalInteractions += used;
       }

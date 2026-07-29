@@ -27,6 +27,18 @@ interface LessonRow {
   createdAt: Date;
 }
 
+// Fixed locale + options so server-rendered HTML matches client hydration regardless of the
+// server process's or browser's default locale (avoids a hydration mismatch).
+function formatDateTime(date: Date | string) {
+  return new Date(date).toLocaleString("en-US", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function asQuiz(value: unknown): QuizQuestion[] {
   if (!Array.isArray(value)) return [];
   return value.filter(
@@ -178,7 +190,7 @@ export function LearningClient({ initialLessons }: { initialLessons: LessonRow[]
                     <div>
                       <p className="text-sm font-medium">{lesson.topic}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(lesson.createdAt).toLocaleString()}
+                        {formatDateTime(lesson.createdAt)}
                       </p>
                     </div>
                   </CollapsibleTrigger>
