@@ -7,20 +7,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
+import { AtmosphericBackground } from "@/components/marketing/atmospheric-background";
 import { registerAction } from "./actions";
 
 export default function RegisterPage() {
   const [error, formAction, isPending] = useActionState(registerAction, undefined);
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-background px-4">
+    <AtmosphericBackground variant="subtle" className="flex min-h-svh items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-2 text-center">
           <div className="flex size-10 items-center justify-center rounded-xl brand-gradient-bg text-white shadow-md">
             <Sparkles className="size-5" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">Create your workspace</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-xl font-semibold tracking-tight text-marketing-foreground">Create your workspace</h1>
+          <p className="text-sm text-marketing-muted-foreground">
             Bring your own AI provider — no usage billed by us, ever.
           </p>
         </div>
@@ -66,6 +67,6 @@ export default function RegisterPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </AtmosphericBackground>
   );
 }

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 
@@ -9,8 +10,12 @@ import { prisma } from "@/lib/db/prisma";
  * Registration doesn't create a starter project the way the seed script does, so an org can
  * legitimately have zero projects here — self-heal by lazily provisioning a default one instead
  * of throwing, so every module (dashboard, test cases, bugs, etc.) keeps working for any account.
+ *
+ * Wrapped in React's cache() — same reasoning as getCurrentOrgId(): every list/data-fetching
+ * function on a page independently resolves "the current project," so memoizing per orgId
+ * within a request avoids repeating the lookup on every call site of a single page load.
  */
-export async function getCurrentProjectId(orgId: string): Promise<string> {
+export const getCurrentProjectId = cache(async (orgId: string): Promise<string> => {
   const project = await prisma.project.findFirst({
     where: { orgId },
     orderBy: { createdAt: "asc" },
@@ -40,4 +45,4 @@ export async function getCurrentProjectId(orgId: string): Promise<string> {
     }
     throw err;
   }
-}
+});

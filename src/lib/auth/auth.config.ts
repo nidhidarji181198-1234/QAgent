@@ -24,7 +24,11 @@ export const authConfig: NextAuthConfig = {
       return session;
     },
     authorized({ request, auth }) {
-      const isPublic = PUBLIC_ROUTES.some((route) => request.nextUrl.pathname.startsWith(route));
+      const { pathname } = request.nextUrl;
+      // Exact-match for "/" (the new public marketing page) — must NOT be added to
+      // PUBLIC_ROUTES itself, since that array is checked with startsWith() and every
+      // pathname starts with "/", which would disable auth on the entire app.
+      const isPublic = pathname === "/" || PUBLIC_ROUTES.some((route) => pathname.startsWith(route));
       if (isPublic) return true;
       return !!auth?.user?.id;
     },

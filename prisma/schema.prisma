@@ -159,6 +159,7 @@ model Membership {
   org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@unique([userId, orgId])
+  @@index([orgId])
 }
 
 model Project {
@@ -209,6 +210,8 @@ model Deadline {
   createdAt DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }
 
 // =========================================================
@@ -252,6 +255,8 @@ model InspectionSession {
 
   project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
   issues  InspectedIssue[]
+
+  @@index([projectId])
 }
 
 model InspectedIssue {
@@ -326,6 +331,8 @@ model AIProviderConfig {
 
   org               Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
   moduleAssignments ModuleAIAssignment[]
+
+  @@index([orgId])
 }
 
 enum QAModule {
@@ -403,6 +410,8 @@ model Requirement {
   project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   tickets   Ticket[]
   testPlans TestPlan[]
+
+  @@index([projectId])
 }
 
 // =========================================================
@@ -438,6 +447,8 @@ model Ticket {
   testPlans   TestPlan[]
   testCases   TestCase[]
   bugs        Bug[]
+
+  @@index([projectId])
 }
 
 // =========================================================
@@ -463,6 +474,8 @@ model TestPlan {
   requirement Requirement? @relation(fields: [requirementId], references: [id])
   ticket      Ticket?      @relation(fields: [ticketId], references: [id])
   testCases   TestCase[]
+
+  @@index([projectId])
 }
 
 // =========================================================
@@ -513,6 +526,8 @@ model TestCase {
   ticket            Ticket?            @relation(fields: [ticketId], references: [id])
   automationScripts AutomationScript[]
   executionResults  ExecutionResult[]
+
+  @@index([projectId])
 }
 
 // =========================================================
@@ -542,6 +557,8 @@ model AutomationScript {
   project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   testCase TestCase? @relation(fields: [testCaseId], references: [id])
   runs     Run[]
+
+  @@index([projectId])
 }
 
 // =========================================================
@@ -578,6 +595,8 @@ model Run {
   project          Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   automationScript AutomationScript? @relation(fields: [automationScriptId], references: [id])
   results          ExecutionResult[]
+
+  @@index([projectId])
 }
 
 enum ExecutionResultStatus {
@@ -643,6 +662,8 @@ model Bug {
   project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   ticket   Ticket? @relation(fields: [ticketId], references: [id])
   assignee User?   @relation("BugAssignee", fields: [assigneeId], references: [id])
+
+  @@index([projectId])
 }
 
 // =========================================================
@@ -660,6 +681,8 @@ model TestDataSet {
   createdAt DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }
 
 // =========================================================
@@ -674,6 +697,8 @@ model Report {
   generatedAt DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }
 
 // =========================================================
@@ -695,6 +720,8 @@ model Prompt {
 
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   createdBy User?        @relation("PromptCreatedBy", fields: [createdById], references: [id])
+
+  @@index([orgId])
 }
 
 // =========================================================
@@ -715,6 +742,8 @@ model Template {
 
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   createdBy User?        @relation("TemplateCreatedBy", fields: [createdById], references: [id])
+
+  @@index([orgId])
 }
 
 // =========================================================
@@ -730,6 +759,8 @@ model Lesson {
   createdAt DateTime @default(now())
 
   org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
 }
 
 // =========================================================
@@ -777,6 +808,8 @@ model ActivityLog {
 
   org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   user User?        @relation(fields: [userId], references: [id])
+
+  @@index([orgId])
 }
 
 model Notification {
@@ -789,4 +822,6 @@ model Notification {
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

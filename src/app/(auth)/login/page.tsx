@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent } from "@/components/ui/card";
+import { AtmosphericBackground } from "@/components/marketing/atmospheric-background";
 import { loginAction } from "./actions";
 
 export default function LoginPage() {
@@ -16,14 +17,14 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-background px-4">
+    <AtmosphericBackground variant="subtle" className="flex min-h-svh items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-2 text-center">
           <div className="flex size-10 items-center justify-center rounded-xl brand-gradient-bg text-white shadow-md">
             <Sparkles className="size-5" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">Sign in to QAgent</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-xl font-semibold tracking-tight text-marketing-foreground">Sign in to QAgent</h1>
+          <p className="text-sm text-marketing-muted-foreground">
             Requirements to release, orchestrated by AI you control.
           </p>
         </div>
@@ -71,6 +72,6 @@ export default function LoginPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </AtmosphericBackground>
   );
 }

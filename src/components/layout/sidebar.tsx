@@ -20,14 +20,14 @@ export function Sidebar() {
       transition={{ type: "spring", stiffness: 300, damping: 30 }}
       className="relative hidden md:flex h-svh shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
     >
-      <div className="flex h-14 items-center gap-2 px-4">
+      <Link href="/dashboard" className="flex h-14 items-center gap-2 px-4">
         <div className="flex size-7 shrink-0 items-center justify-center rounded-lg brand-gradient-bg text-white shadow-sm">
           <Sparkles className="size-4" />
         </div>
         {!sidebarCollapsed && (
           <span className="truncate text-sm font-semibold tracking-tight">QAgent</span>
         )}
-      </div>
+      </Link>
 
       <ScrollArea className="flex-1 px-2">
         <nav className="flex flex-col gap-4 pb-4">

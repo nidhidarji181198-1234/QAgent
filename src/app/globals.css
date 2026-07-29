@@ -175,3 +175,155 @@ body {
     scrollbar-width: thin;
   }
 }
+
+/* =========================================================
+   Marketing surface (public landing page + login/register backdrop).
+   New token names only — nothing here redefines or interacts with the
+   app's real :root/.dark tokens above, so the dashboard's palette is
+   untouched. Raw palette hues live in :root (harmless — new names,
+   nothing else references them) so both the dark hero (.marketing-theme)
+   and the light proof section (.marketing-proof-theme, a SIBLING, not a
+   descendant, of the hero wrapper) can share the same underlying colors;
+   CSS custom properties only inherit down the DOM tree, not sideways
+   between siblings, so scoping the raw hues under .marketing-theme alone
+   would leave them unresolved inside the proof section.
+   ========================================================= */
+
+:root {
+  --marketing-void: oklch(0.15 0.017 284);
+  --marketing-navy-deep: oklch(0.226 0.143 265);
+  --marketing-navy: oklch(0.331 0.219 265);
+  --marketing-blue: oklch(0.542 0.246 265);
+  --marketing-blue-light: oklch(0.599 0.189 264);
+  --marketing-periwinkle: oklch(0.804 0.084 264);
+}
+
+.marketing-theme {
+  /* Dark-hero-only semantics — meaningless (and never referenced) outside this wrapper. */
+  --marketing-foreground: oklch(0.97 0.004 264);
+  --marketing-muted-foreground: oklch(0.64 0.02 264);
+  --marketing-border: oklch(1 0 0 / 12%);
+  --marketing-card: oklch(1 0 0 / 6%);
+
+  --marketing-hero-gradient: linear-gradient(
+    160deg,
+    var(--marketing-void) 0%,
+    var(--marketing-navy-deep) 45%,
+    var(--marketing-navy) 100%
+  );
+  --marketing-cta-gradient: linear-gradient(135deg, var(--marketing-blue) 0%, var(--marketing-blue-light) 100%);
+  --marketing-text-gradient: linear-gradient(90deg, var(--marketing-periwinkle), var(--marketing-blue-light));
+}
+
+.marketing-proof-theme {
+  --marketing-proof-bg: oklch(0.99 0.003 260);
+  --marketing-proof-fg: oklch(0.18 0.01 260);
+  --marketing-proof-muted: oklch(0.5 0.02 260);
+  --marketing-text-gradient-on-light: linear-gradient(90deg, var(--marketing-navy), var(--marketing-blue));
+
+  /* Locally re-scope so the stock, unmodified <Card>/<CardDescription> render correctly
+     here regardless of the visitor's ambient .dark state. */
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.01 260);
+  --border: oklch(0.9 0.01 260);
+  --muted-foreground: oklch(0.5 0.02 260);
+}
+
+@theme inline {
+  --color-marketing-void: var(--marketing-void);
+  --color-marketing-navy-deep: var(--marketing-navy-deep);
+  --color-marketing-navy: var(--marketing-navy);
+  --color-marketing-blue: var(--marketing-blue);
+  --color-marketing-blue-light: var(--marketing-blue-light);
+  --color-marketing-periwinkle: var(--marketing-periwinkle);
+  --color-marketing-foreground: var(--marketing-foreground);
+  --color-marketing-muted-foreground: var(--marketing-muted-foreground);
+  --color-marketing-border: var(--marketing-border);
+}
+
+@layer utilities {
+  .marketing-hero-bg {
+    background-image: var(--marketing-hero-gradient);
+    background-size: 200% 200%;
+    animation: marketing-drift 18s ease-in-out infinite alternate;
+  }
+
+  .marketing-gradient-text {
+    background-image: var(--marketing-text-gradient);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+
+  .marketing-gradient-text-on-light {
+    background-image: var(--marketing-text-gradient-on-light);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+
+  .marketing-glow-cta {
+    background-image: var(--marketing-cta-gradient);
+    color: white;
+    box-shadow: 0 8px 30px -8px var(--marketing-blue);
+    transition:
+      box-shadow 200ms ease,
+      transform 200ms ease;
+  }
+  .marketing-glow-cta:hover {
+    box-shadow: 0 12px 40px -8px var(--marketing-blue-light);
+    transform: scale(1.03);
+  }
+
+  .marketing-status-dot {
+    position: relative;
+  }
+  .marketing-status-dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: var(--marketing-blue-light);
+    animation: marketing-pulse-dot 2s ease-in-out infinite;
+  }
+
+  .marketing-card-hover {
+    transition:
+      transform 200ms ease,
+      box-shadow 200ms ease,
+      border-color 200ms ease;
+  }
+  .marketing-card-hover:hover {
+    transform: translateY(-4px);
+    border-color: var(--marketing-blue);
+    box-shadow: 0 12px 40px -12px var(--marketing-blue);
+  }
+}
+
+@keyframes marketing-drift {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes marketing-pulse-dot {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.15;
+    transform: scale(2.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketing-hero-bg,
+  .marketing-status-dot::after {
+    animation: none;
+  }
+}

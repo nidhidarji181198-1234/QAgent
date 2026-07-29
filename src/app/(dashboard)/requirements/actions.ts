@@ -36,8 +36,25 @@ interface AnalysisResult {
 export async function listRequirements() {
   const orgId = await getCurrentOrgId();
   const projectId = await getCurrentProjectId(orgId);
+  // rawContent (the full pasted/uploaded source text) and fileUrl aren't rendered anywhere in
+  // the list view — excluding them avoids shipping potentially large payloads on every load.
   return prisma.requirement.findMany({
     where: { projectId },
+    select: {
+      id: true,
+      title: true,
+      createdAt: true,
+      aiSummary: true,
+      ambiguities: true,
+      userStories: true,
+      acceptanceCriteria: true,
+      edgeCases: true,
+      assumptions: true,
+      businessRules: true,
+      functionalRequirements: true,
+      nonFunctionalRequirements: true,
+      risks: true,
+    },
     orderBy: { createdAt: "desc" },
   });
 }

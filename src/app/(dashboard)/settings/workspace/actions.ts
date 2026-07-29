@@ -4,14 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { OrgRole, InviteStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { getCurrentOrgId } from "@/lib/auth/current-org";
-import { auth } from "@/lib/auth/auth";
+import { getCurrentOrgId, getCurrentUserId } from "@/lib/auth/current-org";
 import { sendWorkspaceInvite } from "@/lib/workspace/invites";
 import { inviteRateLimiter } from "@/lib/rate-limit";
 
 export async function getWorkspaceData() {
   const orgId = await getCurrentOrgId();
-  const session = await auth();
+  const userId = await getCurrentUserId();
 
   const [org, memberships, pendingInvites] = await Promise.all([
     prisma.organization.findUniqueOrThrow({ where: { id: orgId } }),
@@ -26,7 +25,7 @@ export async function getWorkspaceData() {
     }),
   ]);
 
-  const currentMembership = memberships.find((m) => m.userId === session?.user?.id);
+  const currentMembership = memberships.find((m) => m.userId === userId);
 
   return {
     org,
@@ -37,12 +36,12 @@ export async function getWorkspaceData() {
 }
 
 async function requireCanManage(orgId: string) {
-  const session = await auth();
-  const membership = await prisma.membership.findFirst({ where: { orgId, userId: session?.user?.id } });
+  const userId = await getCurrentUserId();
+  const membership = await prisma.membership.findFirst({ where: { orgId, userId } });
   if (membership?.role !== OrgRole.OWNER && membership?.role !== OrgRole.ADMIN) {
     return null;
   }
-  return { userId: session!.user!.id! };
+  return { userId };
 }
 
 const inviteSchema = z.object({
@@ -106,9 +105,9 @@ export async function renameWorkspace(_prevState: string | undefined, formData: 
   if (!parsed.success) return parsed.error.issues[0]?.message ?? "Invalid input.";
 
   const orgId = await getCurrentOrgId();
-  const session = await auth();
+  const userId = await getCurrentUserId();
   const membership = await prisma.membership.findFirst({
-    where: { orgId, userId: session?.user?.id },
+    where: { orgId, userId },
   });
   if (membership?.role !== "OWNER" && membership?.role !== "ADMIN") {
     return "Only workspace owners and admins can rename the workspace.";
