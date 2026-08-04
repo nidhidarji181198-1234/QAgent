@@ -40,6 +40,9 @@ yarn-error.log*
 /prisma/*.db
 /prisma/*.db-journal
 
+# one-time SQLite -> Postgres data snapshot — contains password hashes and encrypted API keys
+/prisma/_sqlite_export/dump.json
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

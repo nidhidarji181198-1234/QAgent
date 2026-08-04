@@ -11,6 +11,10 @@ const PUBLIC_ROUTES = ["/login", "/register", "/verify-email", "/forgot-password
  * behavior working without touching the database.
  */
 export const authConfig: NextAuthConfig = {
+  // Required on Vercel/most non-localhost hosts — without it Auth.js refuses to trust the
+  // incoming request's Host header and throws a generic "server configuration" error on every
+  // callback (e.g. /api/auth/callback/credentials), even when every other env var is correct.
+  trustHost: true,
   pages: {
     signIn: "/login",
   },
