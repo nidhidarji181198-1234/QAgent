@@ -22,7 +22,11 @@ const VALID_SEVERITIES = new Set(Object.values(Severity));
 export async function listApiTestCases() {
   const orgId = await getCurrentOrgId();
   const projectId = await getCurrentProjectId(orgId);
-  const cases = await prisma.testCase.findMany({ where: { projectId }, orderBy: { createdAt: "desc" } });
+  const cases = await prisma.testCase.findMany({
+    where: { projectId },
+    include: { automationScripts: { select: { id: true }, take: 1 } },
+    orderBy: { createdAt: "desc" },
+  });
   return cases.filter((tc) => {
     const tags = Array.isArray(tc.tags) ? (tc.tags as unknown[]) : [];
     return tags.includes("api");

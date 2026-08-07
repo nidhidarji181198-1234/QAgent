@@ -1,15 +1,17 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useActionState, useTransition } from "react";
 import { toast } from "sonner";
-import { ChevronDown, Sparkles, Trash2, Webhook } from "lucide-react";
+import { Bot, ChevronDown, ExternalLink, Sparkles, Trash2, Webhook } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { generateApiTestCases, deleteApiTestCase } from "./actions";
+import { generateApiAutomationScript } from "@/app/(dashboard)/automation/actions";
 
 interface ApiTestCaseRow {
   id: string;
@@ -20,6 +22,7 @@ interface ApiTestCaseRow {
   priority: string;
   severity: string;
   createdAt: Date;
+  automationScripts: { id: string }[];
 }
 
 function asStringArray(value: unknown): string[] {
@@ -64,6 +67,8 @@ export function ApiTestingClient({ initialTestCases }: { initialTestCases: ApiTe
   const [error, formAction, isPending] = useActionState(generateApiTestCases, undefined);
   const [isDeleting, startTransition] = useTransition();
   const [openId, setOpenId] = React.useState<string | null>(null);
+  const [automatingId, setAutomatingId] = React.useState<string | null>(null);
+  const [automated, setAutomated] = React.useState<Record<string, boolean>>({});
   const formRef = React.useRef<HTMLFormElement>(null);
 
   React.useEffect(() => {
@@ -77,6 +82,18 @@ export function ApiTestingClient({ initialTestCases }: { initialTestCases: ApiTe
 
   function handleDelete(id: string) {
     startTransition(() => deleteApiTestCase(id));
+  }
+
+  async function handleGenerateAutomation(id: string) {
+    setAutomatingId(id);
+    const result = await generateApiAutomationScript(id);
+    setAutomatingId(null);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    setAutomated((prev) => ({ ...prev, [id]: true }));
+    toast.success("API automation script generated.");
   }
 
   return (
@@ -153,6 +170,27 @@ export function ApiTestingClient({ initialTestCases }: { initialTestCases: ApiTe
                     </div>
                   </CollapsibleTrigger>
                   <Badge variant={PRIORITY_VARIANT[tc.priority] ?? "secondary"}>{tc.priority}</Badge>
+                  <div onClick={(e) => e.stopPropagation()}>
+                    {automated[tc.id] || tc.automationScripts.length > 0 ? (
+                      <Button asChild size="sm" variant="outline" className="gap-1.5">
+                        <Link href="/automation">
+                          <ExternalLink className="size-3.5" />
+                          View Automation
+                        </Link>
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1.5"
+                        disabled={automatingId === tc.id}
+                        onClick={() => handleGenerateAutomation(tc.id)}
+                      >
+                        <Bot className="size-3.5" />
+                        {automatingId === tc.id ? "Generating…" : "Generate Automation"}
+                      </Button>
+                    )}
+                  </div>
                   <Button
                     variant="ghost"
                     size="icon"

@@ -29,7 +29,11 @@ interface ScriptRow {
   framework: string;
   code: string;
   createdAt: Date;
-  testCase: { title: string } | null;
+  testCase: { title: string; tags: unknown } | null;
+}
+
+function isApiTagged(tags: unknown): boolean {
+  return Array.isArray(tags) && tags.includes("api");
 }
 
 function CodeBlock({ code }: { code: string }) {
@@ -161,7 +165,10 @@ export function AutomationClient({
                       )}
                     />
                     <div>
-                      <p className="text-sm font-medium">{script.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium">{script.name}</p>
+                        {isApiTagged(script.testCase?.tags) && <Badge variant="secondary">API</Badge>}
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         {script.framework} · {new Date(script.createdAt).toLocaleString()}
                       </p>
